@@ -1,0 +1,10 @@
+{
+  "description": "离线查看 Git 提交图、搜索历史、审查差异与整理本地提交。",
+  "trust": "信任工作区后可运行 Git 命令。",
+  "open": "打开提交图",
+  "line": "在提交图中查看此行",
+  "history": "查看路径历史",
+  "recover": "管理备份和未完成的操作",
+  "toggleBlame": "切换行尾 Blame",
+  "blame": "显示当前行归属。自动模式下若已启用 VS Code Git Blame 则隐藏。"
+}

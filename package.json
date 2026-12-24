@@ -1,0 +1,136 @@
+{
+  "name": "gitflow",
+  "displayName": "Git Flow",
+  "publisher": "codemarker0",
+  "version": "0.1.0",
+  "description": "%description%",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CodeMarker0/gitflow.git"
+  },
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "categories": [
+    "SCM Providers",
+    "Other"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "%trust%"
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "gitflow.open",
+        "title": "%open%",
+        "category": "Git Flow",
+        "icon": "$(git-graph)"
+      },
+      {
+        "command": "gitflow.history",
+        "title": "%history%",
+        "category": "Git Flow",
+        "icon": "$(history)"
+      },
+      {
+        "command": "gitflow.line",
+        "title": "%line%",
+        "category": "Git Flow",
+        "icon": "$(git-commit)"
+      },
+      {
+        "command": "gitflow.recover",
+        "title": "%recover%",
+        "category": "Git Flow",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "gitflow.toggleBlame",
+        "title": "%toggleBlame%",
+        "category": "Git Flow",
+        "icon": "$(blame)"
+      }
+    ],
+    "menus": {
+      "scm/title": [
+        {
+          "command": "gitflow.open",
+          "when": "scmProvider == git",
+          "group": "navigation@10"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "gitflow.history",
+          "when": "resourceScheme == file",
+          "group": "gitflow@1"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "gitflow.line",
+          "when": "resourceScheme == file",
+          "group": "gitflow@1"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Git Flow",
+      "properties": {
+        "gitflow.inlineBlame": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "on",
+            "off"
+          ],
+          "default": "auto",
+          "description": "%blame%"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "host": "esbuild src/extension.ts --bundle --platform=node --target=node20 --external:vscode --outfile=dist/extension.cjs",
+    "build": "vite build && npm run host",
+    "check": "vue-tsc --noEmit",
+    "lint": "eslint src tests web --max-warnings 0",
+    "test": "tsx --test tests/*.test.ts",
+    "test:ui": "tsx tests/ui.ts",
+    "test:host": "node tests/host.mjs",
+    "bench": "tsx tests/bench.ts",
+    "vscode:prepublish": "npm run build",
+    "package": "vsce package --no-dependencies --out gitflow.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/vscode": "^1.96.0",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "@vscode/codicons": "^0.0.46-24",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-vue": "^10.14.0",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "5.9",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^7.3.8",
+    "vue": "^3.5.48",
+    "vue-tsc": "^3.4.4",
+    "zod": "^4.6.7"
+  }
+}

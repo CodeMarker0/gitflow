@@ -1,0 +1,10 @@
+{
+  "description": "Browse Git graphs, search history, review diffs and manage local commits offline.",
+  "trust": "Trust this workspace to run Git commands.",
+  "open": "Open Commit Graph",
+  "line": "Show Line in Commit Graph",
+  "history": "Show Path History",
+  "recover": "Manage Backups and Pending Operations",
+  "toggleBlame": "Toggle Inline Blame",
+  "blame": "Show current line attribution. Auto hides it when VS Code Git blame is enabled."
+}

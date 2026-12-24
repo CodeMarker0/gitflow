@@ -1,0 +1,9 @@
+designs/
+node_modules/
+dist/
+*.vsix
+artifacts/
+.vscode-test/
+coverage/
+*.log
+*.tsbuildinfo
