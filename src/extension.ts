@@ -1,6 +1,7 @@
 import * as v from 'vscode'
 import { randomBytes, createHash } from 'node:crypto'
-import { basename, relative, sep, resolve } from 'node:path'
+import { basename, relative, sep, resolve, dirname, join } from 'node:path'
+import { realpathSync } from 'node:fs'
 import { pathName } from './protocol'
 import { Git } from './git/cli'
 import { Operations, type Backup } from './git/operations'
@@ -24,9 +25,21 @@ interface API {
 const zh = v.env.language.toLowerCase().startsWith('zh')
 const t = (en: string, cn: string) => (zh ? cn : en)
 const error = (e: unknown) => (e instanceof Error ? e.message : String(e))
+// Git for Windows reports long directory names even when the workspace was
+// opened via an 8.3 alias. Expand directories only, never follow a file symlink.
+function directory(path: string) {
+  if (process.platform === 'win32' && /~\d+(?:[\\/]|$)/.test(path)) {
+    try {
+      return realpathSync.native(path)
+    } catch {
+      /* Directory may have just been closed. */
+    }
+  }
+  return resolve(path)
+}
 const keyOf = (path: string) =>
   createHash('sha256')
-    .update(process.platform === 'win32' ? resolve(path).toLowerCase() : path)
+    .update(process.platform === 'win32' ? directory(path).toLowerCase() : directory(path))
     .digest('hex')
     .slice(0, 24)
 const command = 'gitflow.'
@@ -55,30 +68,58 @@ export function activate(context: v.ExtensionContext) {
     return managers.get(root)!
   }
   const states = new Map<string, Meta>()
+  // Start only for a known, trusted repo when creating a panel. Git's process
+  // startup can overlap loading the Webview script and font. Never reuse across refreshes.
+  let warm:
+    { git: Git; controller: AbortController; start: number; data: Promise<Meta | undefined> } | undefined
+  function discardWarm() {
+    warm?.controller.abort()
+    warm = undefined
+  }
+  async function initialMetadata(g: Git, signal: AbortSignal) {
+    const candidate = warm
+    if (!candidate || candidate.git !== g || Date.now() - candidate.start > 2000) {
+      discardWarm()
+      return metadata(g, signal)
+    }
+    const abort = () => candidate.controller.abort()
+    signal.addEventListener('abort', abort, { once: true })
+    try {
+      const data = await candidate.data
+      signal.throwIfAborted()
+      if (data && !candidate.controller.signal.aborted) return data
+      return metadata(g, signal)
+    } finally {
+      signal.removeEventListener('abort', abort)
+      if (warm === candidate) warm = undefined
+    }
+  }
   let activeInspection: { root: string; session: Inspection } | undefined
   const changeKey = (f: Change) =>
     JSON.stringify([f.tip, f.base, f.path, f.old, f.status, f.add, f.del, f.submodule])
   const jobs = new Map<number, AbortController>()
   let files = new Set<string>()
   const cancel = () => {
+    discardWarm()
     for (const job of jobs.values()) job.abort()
     jobs.clear()
   }
   const send = (res: Response, id = 0) => panel?.webview.postMessage({ id, res })
   const remember = (path: string) => {
     const key = keyOf(path)
-    if (!repos.has(key)) repos.set(key, new Git(path, api?.git.path, zh))
+    if (!repos.has(key)) repos.set(key, new Git(directory(path), api?.git.path, zh))
     return key
   }
   function locate(uri: v.Uri) {
+    const file = join(directory(dirname(uri.fsPath)), basename(uri.fsPath))
     const entry = [...repos.entries()]
       .filter(([, g]) => {
-        const p = here(g.cwd, uri.fsPath)
+        const p = here(g.cwd, file)
         return p !== '..' && !p.startsWith('../') && !/^[A-Za-z]:/.test(p)
       })
       .sort((a, b) => b[1].cwd.length - a[1].cwd.length)[0]
     if (!entry) throw Error(t('Open a file in a Git repository.', '请打开 Git 仓库内的文件。'))
-    return { repo: entry[0], g: entry[1], path: here(entry[1].cwd, uri.fsPath) }
+    return { repo: entry[0], g: entry[1], path: here(entry[1].cwd, file) }
   }
   async function discover() {
     trust()
@@ -177,7 +218,7 @@ export function activate(context: v.ExtensionContext) {
       const g = repos.get(root)
       if (!g) throw Error(t('Repository closed', '仓库已关闭'))
       if (req.op === 'meta') {
-        const meta = await metadata(g, signal)
+        const meta = await initialMetadata(g, signal)
         signal.throwIfAborted()
         states.clear()
         states.set(root, meta)
@@ -288,6 +329,16 @@ export function activate(context: v.ExtensionContext) {
       localResourceRoots: [dir],
       retainContextWhenHidden: true,
     }))
+    const git = target ? repos.get(target.repo) : repos.values().next().value
+    if (git && v.workspace.isTrusted) {
+      const controller = new AbortController()
+      warm = {
+        git,
+        controller,
+        start: Date.now(),
+        data: metadata(git, controller.signal).catch(() => undefined),
+      }
+    }
     const w = p.webview
     const nonce = randomBytes(18).toString('hex')
     const uri = (file: string) => w.asWebviewUri(v.Uri.joinPath(dir, file)).toString()
@@ -554,6 +605,7 @@ export function activate(context: v.ExtensionContext) {
         if (head === current?.commit && branch === current?.name) return
         head = current?.commit
         branch = current?.name
+        if (warm?.git === repos.get(repoKey)) discardWarm()
         cache = undefined
         schedule()
         if (!states.has(repoKey)) return
@@ -580,6 +632,7 @@ export function activate(context: v.ExtensionContext) {
           watchers.get(r)?.dispose()
           watchers.delete(r)
           const key = keyOf(r.rootUri.fsPath)
+          if (warm?.git === repos.get(key)) discardWarm()
           repos.delete(key)
           managers.delete(key)
           states.delete(key)

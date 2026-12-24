@@ -288,7 +288,9 @@ try {
       await sleep(750)
       const choose = async (label) => {
         await f.locator('.toolbar .repo').click()
-        await f.locator('.popup.repo button').filter({ hasText: label }).click({ timeout: 8000 })
+        const repos = f.locator('.popup.repo button')
+        assert.deepEqual((await repos.allInnerTexts()).map((x) => x.trim()).sort(), ['second', 'work'])
+        await repos.filter({ hasText: label }).click({ timeout: 8000 })
       }
       await choose('second')
       await f.locator('.empty strong').filter({ hasText: 'No commits' }).waitFor({ timeout: 10000 })
