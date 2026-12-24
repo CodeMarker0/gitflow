@@ -2,7 +2,7 @@
   "name": "gitflow-history-graph",
   "displayName": "Git Flow — History & Diff",
   "publisher": "codemarker0",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "%description%",
   "repository": {
     "type": "git",
@@ -110,6 +110,9 @@
     "test": "tsx --test tests/*.test.ts",
     "test:ui": "tsx tests/ui.ts",
     "test:host": "node tests/host.mjs",
+    "test:full": "node tests/host.mjs --installed --full",
+    "bench:history": "tsx tests/perf.ts",
+    "bench:memory": "node --expose-gc --import tsx tests/footprint.mjs",
     "bench": "tsx tests/bench.ts",
     "vscode:prepublish": "npm run build",
     "package": "vsce package --no-dependencies --out gitflow.vsix"

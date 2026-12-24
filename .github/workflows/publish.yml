@@ -63,9 +63,44 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  installed:
+    name: Exercise the packaged extension on Windows
+    runs-on: windows-2025
+    needs: build
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: gitflow-vsix
+      - name: Verify VSIX and VS Code, then run isolated end-to-end tests
+        shell: pwsh
+        env:
+          EXPECTED_SHA256: ${{ needs.build.outputs.digest }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((Get-FileHash gitflow.vsix).Hash -ne $env:EXPECTED_SHA256) { throw 'VSIX mismatch' }
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $archive = Join-Path $env:RUNNER_TEMP 'vscode.zip'
+          $runtime = Join-Path $env:RUNNER_TEMP 'vscode'
+          curl.exe -fsSL --retry 3 --max-time 180 -o $archive 'https://update.code.visualstudio.com/1.96.4/win32-x64-archive/stable'
+          if ((Get-FileHash $archive).Hash -ne '598b62c124f418f3c7a2893fb1c99772f951e60d017201f15044708d1d113ecd') { throw 'VS Code archive mismatch' }
+          New-Item -ItemType Directory -Path $runtime | Out-Null
+          tar.exe -xf $archive -C $runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:VSCODE_EXECUTABLE = Join-Path $runtime 'Code.exe'
+          npm run test:full
+
   publish:
     name: Publish to Visual Studio Marketplace
-    needs: build
+    needs: [build, installed]
     if: github.repository == 'CodeMarker0/gitflow' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 10

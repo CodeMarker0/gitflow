@@ -1,6 +1,6 @@
 # Git Flow 发布流程
 
-[GitHub Actions](https://github.com/CodeMarker0/gitflow/actions/workflows/publish.yml) 在推送到 `master` 时运行类型检查、Lint、真实 Git 测试和 Chrome 界面测试，生成并检查 VSIX，构建产物保留 30 天。只有来自本仓库的版本标签才能进入发布作业。发布作业验证 VSIX 的 SHA-256 后使用 OIDC 提交同一个文件。
+[GitHub Actions](https://github.com/CodeMarker0/gitflow/actions/workflows/publish.yml) 在推送到 `master` 时运行类型检查、Lint、真实 Git 测试和 Chrome 界面测试，生成并检查 VSIX，构建产物保留 30 天。Windows 作业下载同一份 VSIX、校验摘要、在独立 VS Code 1.96.4 中安装并测试多仓库、原生 Diff、Blame、写入与恢复。构建及安装版测试都通过后，才允许发布。只有来自本仓库的版本标签才能进入发布作业。发布作业验证 VSIX 的 SHA-256 后使用 OIDC 提交同一个文件。
 
 ## 首次授权
 
