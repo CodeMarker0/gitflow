@@ -1,27 +1,14 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": [
-      "ES2023",
-      "DOM",
-      "DOM.Iterable"
-    ],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
-    "types": [
-      "node",
-      "vite/client",
-      "vscode"
-    ]
+    "types": ["node", "vite/client", "vscode"]
   },
-  "include": [
-    "src",
-    "web",
-    "tests",
-    "vite.config.ts"
-  ]
+  "include": ["src", "web", "tests", "vite.config.ts"]
 }

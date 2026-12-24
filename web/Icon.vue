@@ -1,4 +1,4 @@
 <script setup lang="ts">
-defineProps<{name:string}>()
+defineProps<{ name: string }>()
 </script>
-<template><i aria-hidden="true" class="codicon" :class="'codicon-'+name"></i></template>
+<template><i aria-hidden="true" class="codicon" :class="'codicon-' + name"></i></template>

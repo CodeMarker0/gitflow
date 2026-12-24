@@ -5,13 +5,9 @@
       "name": "Git Flow",
       "type": "extensionHost",
       "request": "launch",
-      "args": [
-        "--extensionDevelopmentPath=${workspaceFolder}"
-      ],
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
       "preLaunchTask": "npm: build",
-      "outFiles": [
-        "${workspaceFolder}/dist/*.cjs"
-      ]
+      "outFiles": ["${workspaceFolder}/dist/*.cjs"]
     }
   ]
 }
