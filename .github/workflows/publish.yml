@@ -1,0 +1,92 @@
+name: Git Flow Marketplace
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitflow-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+jobs:
+  build:
+    name: Test and package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.package.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Verify release tag and ancestry
+        if: github.ref_type == 'tag'
+        run: |
+          expected="v$(node -p "require('./package.json').version")"
+          if [[ "$GITHUB_REF_NAME" != "$expected" ]]; then
+            echo "::error::The tag must match the package version ($expected)."
+            exit 1
+          fi
+          git merge-base --is-ancestor HEAD origin/master
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:ui
+      - name: Package and inspect VSIX
+        id: package
+        run: |
+          npm run package
+          unzip -t gitflow.vsix
+          for file in extension.cjs ui.js style.css codicon.ttf; do
+            unzip -p gitflow.vsix "extension/dist/$file" | cmp - "dist/$file"
+          done
+          if unzip -Z1 gitflow.vsix | grep -E '(^|/)(designs|artifacts|node_modules|tests|\.git|\.env)(/|$)'; then
+            echo "::error::Unexpected files in VSIX."
+            exit 1
+          fi
+          echo "digest=$(sha256sum gitflow.vsix | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gitflow-vsix
+          path: gitflow.vsix
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish to Visual Studio Marketplace
+    needs: build
+    if: github.repository == 'CodeMarker0/gitflow' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: gitflow-vsix
+      - name: Verify and publish the tested package with OIDC
+        env:
+          EXPECTED_SHA256: ${{ needs.build.outputs.digest }}
+        run: |
+          echo "$EXPECTED_SHA256  gitflow.vsix" | sha256sum --check -
+          ./node_modules/.bin/vsce publish --oidc --packagePath gitflow.vsix
