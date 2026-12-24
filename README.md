@@ -4,7 +4,9 @@
 
 ## 安装和启动
 
-使用 VS Code 1.96 或更高版本，在扩展视图的“…”菜单选“从 VSIX 安装”，选择仓库根目录的 `gitflow.vsix`。也可在终端执行 `code --install-extension ./gitflow.vsix`。工作区宿主需要可执行的 Git，建议使用 Git 2.41 或更高版本。远程环境请在对应的 WSL 或 SSH 工作区安装，并在该环境配置 Git。
+使用 VS Code 1.96 或更高版本，在扩展视图中搜索 `@id:codemarker0.gitflow-history-graph` 并安装，或运行 `code --install-extension codemarker0.gitflow-history-graph`。
+
+离线安装时，在扩展视图的“…”菜单选“从 VSIX 安装”，选择仓库根目录的 `gitflow.vsix`。也可在终端执行 `code --install-extension ./gitflow.vsix`。工作区宿主需要可执行的 Git，建议使用 Git 2.41 或更高版本。远程环境请在对应的 WSL 或 SSH 工作区安装，并在该环境配置 Git。
 
 打开受信任的仓库，从命令面板执行 **Git Flow: 打开提交图**（Open Commit Graph），也可点击源代码管理工具栏的提交图图标。工作区不受信任时，扩展拒绝运行 Git。
 
@@ -56,4 +58,4 @@ F5 启动独立扩展开发宿主。`npm run dev` 启动共用组件的浏览器
 
 ## English quick start
 
-Install the local VSIX and open a trusted Git folder. Run **Git Flow: Open Commit Graph**. Search messages with Ctrl/Cmd+F, combine author, date and literal paths, or use Find for in-graph navigation. Right-click a saved line to trace it to its introducing commit. Shift-select a range to inspect the net diff before previewing a write. Use **Manage Backups and Pending Operations** in the original workspace for conflict recovery. No fetch, push or network service is required by the extension.
+Run `code --install-extension codemarker0.gitflow-history-graph` or install the local VSIX and open a trusted Git folder. Run **Git Flow: Open Commit Graph**. Search messages with Ctrl/Cmd+F, combine author, date and literal paths, or use Find for in-graph navigation. Right-click a saved line to trace it to its introducing commit. Shift-select a range to inspect the net diff before previewing a write. Use **Manage Backups and Pending Operations** in the original workspace for conflict recovery. No fetch, push or network service is required by the extension.

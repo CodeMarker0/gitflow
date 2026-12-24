@@ -13,7 +13,7 @@ async function waitFor(name) {
 }
 exports.run = async () => {
   try {
-    const ext = v.extensions.getExtension('codemarker0.gitflow')
+    const ext = v.extensions.getExtension('codemarker0.gitflow-history-graph')
     assert.ok(ext)
     await ext.activate()
     const cmds = await v.commands.getCommands()

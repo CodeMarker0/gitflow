@@ -1,8 +1,8 @@
 {
-  "name": "gitflow",
-  "displayName": "Git Flow",
+  "name": "gitflow-history-graph",
+  "displayName": "Git Flow — History & Diff",
   "publisher": "codemarker0",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "%description%",
   "repository": {
     "type": "git",

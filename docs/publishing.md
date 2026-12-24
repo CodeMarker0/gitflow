@@ -19,7 +19,7 @@
 
 ## 发布版本
 
-在已合并目标代码的 `master` 上执行以下命令。首次版本已是 `0.1.0`，后续发布可使用 `npm version patch` 或 `minor` 生成新版本和对应的标签。
+在已合并目标代码的 `master` 上执行以下命令。后续发布可使用 `npm version patch` 或 `minor` 生成新版本和对应的标签。
 
 ```sh
 npm version patch
@@ -27,4 +27,4 @@ git push origin master
 git push origin "v$(node -p "require('./package.json').version")"
 ```
 
-标签须与 `package.json` 完全匹配，且对应提交须属于远端 `master` 历史。若仅缺少商店授权，配置完成后在原标签的 Actions 运行页点击 **Re-run failed jobs**。若产物已过期，可从 **Run workflow** 选择原标签重新构建。手动选择分支仅执行验证。发布完成后在 [Marketplace](https://marketplace.visualstudio.com/items?itemName=codemarker0.gitflow) 核对版本。
+标签须与 `package.json` 完全匹配，且对应提交须属于远端 `master` 历史。若仅缺少商店授权，配置完成后在原标签的 Actions 运行页点击 **Re-run failed jobs**。若产物已过期，可从 **Run workflow** 选择原标签重新构建。手动选择分支仅执行验证。发布完成后在 [Marketplace](https://marketplace.visualstudio.com/items?itemName=codemarker0.gitflow-history-graph) 核对版本。
