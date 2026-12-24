@@ -168,7 +168,7 @@ pre{white-space:pre-wrap}
 ::-webkit-scrollbar{width:9px;height:9px}
 ::-webkit-scrollbar-thumb{background:var(--vscode-scrollbarSlider-background,#81889460)}
 ::-webkit-scrollbar-thumb:hover{background:#8993a599}
-@media(max-width:800px){.toolbar{padding:0 4px}.toolbar .repo,.toolbar .scope{max-width:16vw}.toolbar button{gap:3px}.search{margin:0 3px}.ref{max-width:25%}}
+@media(max-width:800px){.toolbar{padding:0 4px}.toolbar .repo{max-width:16vw}.toolbar .scope{max-width:22vw}.toolbar button{gap:3px}.search{margin:0 3px}.ref{max-width:25%}}
 @media(max-width:679px){.toolbar .repo span,.toolbar .scope,.toolbar .divider,.toolbar>.icon:first-child{display:none}.multi{gap:0;padding:0 4px}.summary{gap:2px}.commit .ref{max-width:32%}.date{padding:0 4px}.conditions{padding:0 4px}.msg{font-size:12px}}
 @media(max-width:440px){.mode,.toolbar .repo,.multi .icon:nth-of-type(2),.multi .icon:nth-of-type(3){display:none}.conditions button{padding:0 3px}.summary select{max-width:86px}}
 body[class*='high-contrast']{--divider:var(--vscode-contrastBorder,#b6b6b6);--focus:var(--vscode-focusBorder,#ffdc34);--selected:var(--vscode-list-activeSelectionBackground,#003c6c);--muted:var(--text)}

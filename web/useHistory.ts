@@ -4,7 +4,7 @@ import {parse,quote} from '../src/query'
 import {Graph} from '../src/graph'
 import {client,t,zh,defaults,type Row} from './client'
 import type History from './History.vue'
-type View={top:number;ids:string[]}
+type View={top:number;ids:string[];path?:string;ln?:number}
 export function useHistory(bridge:Bridge){
  const root=ref(''),repos=ref<Repo[]>([]),meta=shallowRef<Meta>(),table=ref<InstanceType<typeof History>>()
  const width=ref(innerWidth),height=ref(innerHeight)
@@ -87,7 +87,7 @@ export function useHistory(bridge:Bridge){
   if(open||next.size>1)prefs.value.inspect=true
   inspect()
  }
- function snapshot():View{return {top:table.value?.top()??0,ids:ids.value}}
+ function snapshot():View{return {top:table.value?.top()??0,ids:ids.value,path:file.value?.path,ln:line.value}}
  function restore(view?:View,prefer?:string){
   const all=rows.value
   const wanted=new Set(view?.ids??[])
@@ -95,7 +95,7 @@ export function useHistory(bridge:Bridge){
   const i=selectedRows.length?all.indexOf(selectedRows[0]):Math.max(0,all.findIndex(r=>r.commit.id===prefer))
   anchor=i;current.value=selectedRows.length>1?undefined:all[i]?.commit
   selected.value=new Set((selectedRows.length?selectedRows:all.slice(i,i+1)).map(r=>r.commit.id))
-  parent.value=0;inspect(target?.path,target?.line)
+  parent.value=0;inspect(target?.path??view?.path,target?.line??view?.ln)
   nextTick(()=>{if(view)table.value?.restore(view.top);else{table.value?.restore(0);if(prefer)table.value?.go(i)}})
  }
  function initGraph(){

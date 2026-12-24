@@ -22,7 +22,10 @@ type Log=Extract<Request,{op:'log'}>
 const all=['--branches','--tags','--remotes']
 function revisions(g:Git,m:Meta,branches:string[],scope:string){
  const names=branches.length?branches:scope==='all'||scope==='current'?[]:[scope]
- if(!names.length)return [...m.head?[m.head]:[],...scope==='all'?all:[]]
+ if(!names.length){
+  const tips=new Set([...m.head?[m.head]:[],...scope==='all'?m.refs.map(r=>r.id):[]])
+  return tips.size<200?[...tips]:[...m.head?[m.head]:[],...all]
+ }
  const ids=new Set<string>()
  for(const n of names){
   if(n==='HEAD'&&m.head){ids.add(m.head);continue}
@@ -43,10 +46,27 @@ export async function history(g:Git,m:Meta,req:Log,signal:AbortSignal,emit:(v:Ex
  const after=values('after').map(d=>+new Date(d+'T00:00:00')),before=values('before').map(d=>+new Date(d+'T00:00:00'))
  const revs=revisions(g,m,values('branch'),req.scope)
  const searching=terms.length>0
- const args=['log','--topo-order','--no-show-signature','--no-notes','-z','--format=%H%x00%P%x00%an%x00%ae%x00%aI%x00%s'+(words.length?'%x00%B':''),...req.first?['--first-parent']:[],...values('exclude').length?['--no-merges']:[],...searching?[]:['--skip='+req.skip,'-n301'],...paths.length?['--full-history']:[],...revs,'--',...paths]
+ const exclude=values('exclude').length
+ const args=['log','--no-show-signature','--no-notes','-z','--format=%H%x00%P%x00%an%x00%ae%x00%aI%x00%s'+(words.length?'%x00%B':''),...req.first?['--first-parent']:[],...paths.length?['--full-history']:[],...revs,'--',...paths]
+ // A single tip has only one valid topological order up to the first merge.
+ // Avoid a full reachability walk for that prefix. Resume in Git topo order at the fork.
+ async function* ordered(){
+  let skip=req.skip
+  const fields=words.length?7:6
+  if(revs.length===1&&!paths.length&&skip===0){
+   let fork=false
+   for await(const record of g.records([args[0],...searching?[]:['-n301'],...args.slice(1)],fields,signal)){
+    if(!req.first&&record[1].includes(' ')){fork=true;break}
+    yield record;skip++
+   }
+   if(!fork)return
+  }
+  yield* g.records(['log','--topo-order','--skip='+skip,...searching?[]:['-n'+(301-(skip-req.skip))],...args.slice(1)],fields,signal)
+ }
  let rows:Commit[]=[],more=false,initial=true
  if(revs.length&&(m.head||m.refs.length)){
-  for await(const [id,parents,author,email,date,title,body] of g.records(args,words.length?7:6,signal)){
+  for await(const [id,parents,author,email,date,title,body] of ordered()){
+   if(exclude&&parents.includes(' '))continue
    if(shas.length&&!shas.some(s=>id.startsWith(s)))continue
    if((me||authors.length)&&!(me&&email.toLowerCase()===m.me.toLowerCase())&&!authors.some(a=>(author+' <'+email+'>').toLowerCase().includes(a)))continue
    if(after.length&&Date.parse(date)<Math.min(...after)||before.length&&Date.parse(date)>=Math.max(...before))continue

@@ -1,7 +1,8 @@
 import * as v from 'vscode'
 import {randomBytes,createHash} from 'node:crypto'
-import {basename,relative,sep} from 'node:path'
+import {basename,relative,sep,resolve} from 'node:path'
 import {Git} from './git/cli'
+import {Operations,type Backup} from './git/operations'
 import {metadata,history,authors} from './git/history'
 import {review,diff,patch} from './git/review'
 import {blame,type Attribution} from './git/blame'
@@ -13,7 +14,7 @@ interface API {git:{path:string};repositories:NativeRepo[];onDidOpenRepository:v
 const zh=v.env.language.toLowerCase().startsWith('zh')
 const t=(en:string,cn:string)=>zh?cn:en
 const error=(e:unknown)=>e instanceof Error?e.message:String(e)
-const keyOf=(path:string)=>createHash('sha256').update(path).digest('hex').slice(0,24)
+const keyOf=(path:string)=>createHash('sha256').update(process.platform==='win32'?resolve(path).toLowerCase():path).digest('hex').slice(0,24)
 const command='gitflow.'
 const here=(cwd:string,file:string)=>relative(cwd,file).split(sep).join('/')
 const trust=()=>{if(!v.workspace.isTrusted)throw Error(t('Trust the workspace to run Git.','请先信任工作区再使用 Git。'))}
@@ -21,9 +22,17 @@ const trust=()=>{if(!v.workspace.isTrusted)throw Error(t('Trust the workspace to
 export function activate(context:v.ExtensionContext){
  const {subscriptions}=context
  let api:API|undefined
+ let ready=false
  let panel:v.WebviewPanel|undefined,initial:Target|undefined
  const repos=new Map<string,Git>()
+ const managers=new Map<string,Operations>()
+ function manager(root:string,g:Git){
+  const key='backups.'+root
+  if(!managers.has(root))managers.set(root,new Operations(g,{read:()=>context.workspaceState.get<Backup[]>(key,[]),write:b=>context.workspaceState.update(key,b)}))
+  return managers.get(root)!
+ }
  const states=new Map<string,Meta>()
+ const changeKey=(f:Change)=>JSON.stringify([f.tip,f.base,f.path,f.old,f.status,f.add,f.del,f.submodule])
  const jobs=new Map<number,AbortController>()
  let files=new Set<string>()
  const cancel=()=>{for(const job of jobs.values())job.abort();jobs.clear()}
@@ -80,7 +89,7 @@ export function activate(context:v.ExtensionContext){
   const emit=(res:Response)=>{if(!signal.aborted)send(res,id)}
   try{
    trust()
-   if(req.op==='init'){const target=initial;initial=undefined;return await init(id,target)}
+   if(req.op==='init'){const target=initial;initial=undefined;await init(id,target);ready=true;return}
    const g=repos.get(root)
    if(!g)throw Error(t('Repository closed','仓库已关闭'))
    if(req.op==='meta'){
@@ -97,11 +106,11 @@ export function activate(context:v.ExtensionContext){
     case 'review':{
       const data=await review(g,req.ids,req.parent,signal)
       signal.throwIfAborted()
-      files=new Set(data.files.map(f=>root+JSON.stringify(f)))
+      files=new Set(data.files.map(f=>root+changeKey(f)))
       return emit({type:'review',data})
     }
     case 'diff':case 'editor':{
-     if(!files.has(root+JSON.stringify(req.file)))throw Error(t('Reselect the commit.','请重新选择提交。'))
+     if(!files.has(root+changeKey(req.file)))throw Error(t('Reselect the commit.','请重新选择提交。'))
      if(req.op==='diff')return emit({type:'diff',...await diff(g,req.file,req.ignore,req.large,signal)})
      await editor(g,req.file,signal);break
     }
@@ -111,7 +120,27 @@ export function activate(context:v.ExtensionContext){
       if(uri)await v.workspace.fs.writeFile(uri,await patch(g,req.ids,signal))
       break
     }
-    default:throw Error('Unsupported operation')
+    case 'plan':return emit({type:'plan',plan:await manager(root,g).preview(req.action,req.ids,signal)})
+    case 'apply':{
+     const op=manager(root,g)
+     const label=t('Proceed','继续')
+     const ok=await v.window.showWarningMessage(t('Apply the reviewed Git operation in ','在此仓库执行刚才预览的 Git 操作：')+g.cwd+'?',{modal:true},label)
+     if(ok!==label)return emit({type:'notice',text:t('Cancelled','已取消'),refresh:false})
+     signal.throwIfAborted();trust()
+     try{
+      const b=await v.window.withProgress({location:v.ProgressLocation.Notification,title:'Git Flow · '+t('Updating branch','更新分支')},()=>op.execute(req.token,req.message))
+      const result=b.action+' · '+b.before.slice(0,10)+' → '+b.after!.slice(0,10)
+      return emit({type:'notice',text:result,refresh:true})
+     }catch(e){
+      const record=op.ledger.read()[0]
+      if(record&&await op.pending(record)){
+       const label=t('Manage conflicts','处理冲突')
+       void v.window.showWarningMessage(t('Git paused. Resolve and stage conflicts before continuing.','Git 已暂停。请解决冲突并暂存后继续。'),label).then(s=>{if(s===label)void recover(root)})
+      }
+      throw e
+     }
+    }
+    case 'manage':await recover(root);return emit({type:'notice',text:'',refresh:true})
    }
    emit({type:'notice',text:'',refresh:false})
   }catch(e){emit({type:'error',message:error(e)})}
@@ -127,13 +156,40 @@ export function activate(context:v.ExtensionContext){
   const nonce=randomBytes(18).toString('hex')
   const uri=(file:string)=>w.asWebviewUri(v.Uri.joinPath(dir,file)).toString()
   const listener=w.onDidReceiveMessage(handle)
-  p.onDidDispose(()=>{listener.dispose();cancel();states.clear();files.clear();panel=undefined})
+  p.onDidDispose(()=>{listener.dispose();cancel();states.clear();files.clear();ready=false;panel=undefined})
   w.html='<!DOCTYPE html><html lang="'+(zh?'zh-CN':'en')+'"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; font-src '+w.cspSource+'; style-src '+w.cspSource+' \'unsafe-inline\'; script-src \'nonce-'+nonce+'\'"><link rel="stylesheet" href="'+uri('style.css')+'"></head><body><div id="app"></div><script type="module" nonce="'+nonce+'" src="'+uri('ui.js')+'"></script></body></html>'
  }
  subscriptions.push({dispose:()=>panel?.dispose()})
  const register=(name:string,run:(uri?:v.Uri)=>unknown)=>subscriptions.push(v.commands.registerCommand(command+name,async uri=>{
   try{await run(uri)}catch(e){void v.window.showErrorMessage('Git Flow · '+error(e))}
  }))
+ async function recover(key?:string){
+  await discover()
+  const root=key??(repos.size===1?[...repos.keys()][0]:(await v.window.showQuickPick([...repos].map(([key,g])=>({key,label:g.cwd}))))?.key)
+  if(!root)return
+  const g=repos.get(root)!
+  const op=manager(root,g)
+  const entries=op.ledger.read()
+  if(!entries.length){void v.window.showInformationMessage(t('No Git Flow backups in this workspace.','此工作区还没有 Git Flow 备份。'));return}
+  const pick=await v.window.showQuickPick(entries.map(b=>({label:b.branch+' · '+b.action+' · '+b.phase,description:b.before.slice(0,10)+(b.after?' → '+b.after.slice(0,10):''),detail:b.ref,b})),{title:t('Recovery & backups','恢复与备份')})
+  if(!pick)return
+  const b=pick.b
+  const pending=await op.pending(b)
+  const choices=pending?['conflicts','continue','abort'] as const:b.phase==='done'?['restore'] as const:[] as const
+  if(!choices.length){void v.window.showInformationMessage(t('No active operation. Backup retained at ','没有可继续的操作。已保留备份 ')+b.ref);return}
+  const labels={conflicts:t('Open unresolved files','打开冲突文件'),continue:t('Continue','继续'),abort:t('Abort and discard conflict resolutions','中止并放弃本次冲突解决'),restore:t('Restore original HEAD','恢复原 HEAD')}
+  const answer=await v.window.showQuickPick(choices.map(mode=>({mode,label:labels[mode]})),{title:pick.label})
+  if(!answer)return
+  if(answer.mode==='conflicts'){
+   await v.commands.executeCommand('workbench.view.scm')
+   return
+  }
+  const label=answer.label
+  if(await v.window.showWarningMessage(label+' · '+b.branch+' · '+b.ref,{modal:true},label)!==label)return
+  trust();await op.recover(b.ref,answer.mode)
+  send({type:'refresh'});void v.window.showInformationMessage('Git Flow · '+label+' ✓')
+ }
+ register('recover',()=>recover())
  register('open',()=>open())
  register('history',async uri=>{
   await discover()
@@ -202,6 +258,7 @@ export function activate(context:v.ExtensionContext){
   let head=r.state.HEAD?.commit
   watchers.set(r,r.state.onDidChange(()=>{
     if(head===r.state.HEAD?.commit)return
+    if(!head){head=r.state.HEAD?.commit;return}
     head=r.state.HEAD?.commit;cache=undefined;schedule()
     clearTimeout(debounce);debounce=setTimeout(()=>send({type:'refresh'}),450)
   }))
@@ -210,7 +267,7 @@ export function activate(context:v.ExtensionContext){
   await discover()
   if(api){
    api.repositories.forEach(watch)
-   subscriptions.push(api.onDidOpenRepository(r=>{watch(r);if(panel)void init();schedule()}),api.onDidCloseRepository(r=>{watchers.get(r)?.dispose();watchers.delete(r);repos.delete(keyOf(r.rootUri.fsPath));if(panel)void init()}))
+   subscriptions.push(api.onDidOpenRepository(r=>{watch(r);if(panel&&ready)void init();schedule()}),api.onDidCloseRepository(r=>{watchers.get(r)?.dispose();watchers.delete(r);repos.delete(keyOf(r.rootUri.fsPath));if(panel&&ready)void init()}))
   }
   schedule()
  }
