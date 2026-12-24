@@ -93,7 +93,7 @@ export const response = z.discriminatedUnion('type', [
     status: z.enum(['ok', 'large', 'binary', 'submodule']),
   }),
   z.object({ type: z.literal('plan'), plan }),
-  z.object({ type: z.literal('notice'), text: z.string(), refresh: z.boolean() }),
+  z.object({ type: z.literal('notice'), text: z.string(), refresh: z.boolean(), head: oid.optional() }),
   z.object({ type: z.literal('refresh') }),
   z.object({ type: z.literal('error'), message: z.string() }),
 ])

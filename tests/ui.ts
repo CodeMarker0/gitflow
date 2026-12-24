@@ -131,8 +131,130 @@ async function run() {
     await page.locator('.toolbar [title="筛选条件"]').click()
     await inside(page)
     await snap('filters')
+    // File navigation, renames, graph collapse, selection shortcuts and editable filters.
+    await load(1280, 800)
+    const action = (title: string) => page.locator('[title="' + title + '"]').first()
+    await action('Next file').click()
+    await page.waitForSelector('.line.plus')
+    assert.match(await page.locator('.file.active').innerText(), /redis_test/)
+    await action('Previous file').click()
+    await action('Ignore whitespace').click()
+    assert.ok(await page.locator('button.on[title="Ignore whitespace"]').count())
+    await action('Group by folder').click()
+    await page.waitForSelector('.folder')
+    await page.locator('.file.R, .file:has(.status.R)').first().click()
+    assert.match(await page.locator('.diff-pane .subhead span.fill').innerText(), /client.go.*→.*pool.go/)
+    await action('Full commit messages').click()
+    await page.locator('dialog pre').waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('#row7').click()
+    await page.locator('.summary select').selectOption('1')
+    assert.equal(await page.locator('.summary select').inputValue(), '1')
+    await page.locator('#row7 .fold').click()
+    await page.locator('#row7 [title="Expand merge"]').click()
+    await page.locator('#row7 [title="Fold merge"]').waitFor()
+    await page.locator('#row1').click()
+    await page.keyboard.press('Shift+ArrowDown')
+    await page.keyboard.press('Shift+ArrowDown')
+    assert.equal(await page.locator('.commit.selected').count(), 3)
+    await page.locator('#row2').click({ modifiers: ['Control'] })
+    assert.deepEqual(await page.locator('.commit.selected').evaluateAll((nodes) => nodes.map((n) => n.id)), [
+      'row1',
+      'row3',
+    ])
+    for (const title of ['Cherry-pick', 'Revert']) {
+      await page.locator('.multi').getByText(title).click()
+      await page.locator('dialog .actions .primary').waitFor()
+      await page.keyboard.press('Escape')
+    }
+    assert.equal(await page.locator('.head .split:visible').count(), 0)
+    await page.locator('#row0').click()
+    await action('Layout').click()
+    await page.getByText('24 px').click()
+    await page.getByLabel('First parent only').check()
+    await page.locator('.popup.layout').getByText('Author', { exact: true }).click()
+    await page.keyboard.press('Escape')
+    assert.equal((await page.locator('#row1').boundingBox())!.height, 24)
+    assert.equal(await page.locator('.commit .author').count(), 0)
+    await page.keyboard.press('Control+f')
+    assert.equal(await input.evaluate((el) => el === document.activeElement), true)
+    await action('Filters').click()
+    await page.locator('.popup.filter input[list=people]').fill('Alex Li')
+    await page.locator('.popup.filter input[placeholder="src/"]').fill('internal/diagnosis/')
+    await page.getByLabel('Exclude merges').check()
+    await page.getByText('Apply filters').click()
+    await page.locator('.chip').first().waitFor()
+    assert.equal(await input.inputValue(), 'author:"Alex Li" path:internal/diagnosis/ -is:merge')
+    await page.locator('.chip').first().click()
+    assert.ok(!(await input.inputValue()).includes('Alex Li'))
+    await page.keyboard.press('Escape')
+    await load(1050, 490)
+    assert.equal(await page.locator('.inspector').count(), 0)
+    await page.locator('#row2').click()
+    assert.equal(await page.locator('.inspector').count(), 0)
+    await page.keyboard.press('Enter')
+    await page.locator('.inspector .line.plus').first().waitFor()
+    await load(600, 720)
+    await page.locator('#row0').click()
+    await page.locator('.viewer').waitFor()
+    await input.fill('definitely-absent')
+    await input.press('Enter')
+    await page.locator('.empty strong').waitFor({ timeout: 2500 })
+    await load(1024, 650, 'race=1')
+    await input.fill('redis')
+    await input.press('Enter')
+    await page.locator('.chip').filter({ hasText: 'redis' }).waitFor()
+    await action('Refresh').click()
+    await input.fill('worker')
+    await input.press('Enter')
+    await page.locator('.chip').filter({ hasText: 'worker' }).waitFor()
+    await page.waitForTimeout(350)
+    assert.ok((await page.locator('.commit .msg').allInnerTexts()).every((t) => t.includes('worker')))
     await load(950, 590, 'error=1')
     await snap('error')
+    const retina = await browser.newPage({
+      deviceScaleFactor: 2,
+      viewport: { width: 1100, height: 700 },
+      reducedMotion: 'reduce',
+    })
+    retina.on('pageerror', (e) => errors.push(e.message))
+    await retina.goto(server.resolvedUrls!.local[0])
+    await retina.waitForSelector('.line.plus')
+    const aligned = async () =>
+      retina.evaluate(() => {
+        const el = document.querySelector<HTMLCanvasElement>('.stage canvas')!
+        const bounds = el.getBoundingClientRect()
+        const ctx = el.getContext('2d')!
+        const rows = [...document.querySelectorAll('.commit')]
+          .map((row) => row.getBoundingClientRect())
+          .filter((r) => r.top >= bounds.top && r.bottom <= bounds.bottom)
+        if (
+          el.width !== Math.ceil(bounds.width * devicePixelRatio) ||
+          el.height !== Math.ceil(bounds.height * devicePixelRatio) ||
+          rows.length < 3
+        )
+          return false
+        return rows.every((r) => {
+          const y = Math.floor((r.top + r.height / 2 - bounds.top) * devicePixelRatio)
+          const line = ctx.getImageData(0, y, el.width, 1).data
+          let longest = 0,
+            len = 0
+          for (let i = 3; i < line.length; i += 4) {
+            len = line[i] > 90 ? len + 1 : 0
+            longest = Math.max(longest, len)
+          }
+          return longest >= 5 * devicePixelRatio
+        })
+      })
+    for (const n of [28, 24, 32]) {
+      await retina.locator('.toolbar [title="Layout"]').click()
+      await retina.getByText(n + ' px').click()
+      await retina.keyboard.press('Escape')
+      await retina.locator('.scroll').evaluate((el) => (el.scrollTop = 8150))
+      await retina.waitForTimeout(250)
+      assert.ok(await aligned(), 'high-DPI graph alignment at ' + n + 'px')
+    }
+    await retina.close()
     assert.deepEqual(errors, [])
     console.log('Browser assertions passed')
   } finally {

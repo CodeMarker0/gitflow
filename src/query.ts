@@ -8,7 +8,9 @@ export function quote(value: string) {
 }
 export function serialize(t: Term) {
   if (t.key === 'me' || t.key === 'exclude') return t.value
-  if (t.key === 'text') return t.value.includes(':') ? JSON.stringify(t.value) : quote(t.value)
+  if (t.key === 'text')
+    return t.value.includes(':') || t.value === '@me' ? JSON.stringify(t.value) : quote(t.value)
+  if (t.key === 'author' && t.value === '@me') return 'author:"@me"'
   return t.key + ':' + quote(t.value)
 }
 export function parse(input: string, zh = false): Term[] {
@@ -41,7 +43,11 @@ export function parse(input: string, zh = false): Term[] {
     if (!v || q || v.includes('\0')) fail(v || key)
     if (key === 'file') key = 'path'
     if (!['author', 'branch', 'sha', 'path', 'after', 'before', 'text'].includes(key)) fail(key)
-    if (key === 'path' && !pathName.safeParse(v).success) fail(v)
+    if (
+      key === 'path' &&
+      (!pathName.safeParse(v).success || /^(?:[a-z]:[\\/]|\\)/i.test(v) || v.split(/[\\/]/).includes('..'))
+    )
+      fail(v)
     if (key === 'sha' && !/^[\da-f]{4,64}$/i.test(v)) fail(v)
     if (key === 'after' || key === 'before') {
       const d = new Date(v + 'T00:00:00')

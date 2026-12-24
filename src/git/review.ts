@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { Git, TooLarge } from './cli'
 import { oid, type Change, type Review } from '../protocol'
 
@@ -32,6 +33,12 @@ export function linearOrder(list: Item[]) {
   }
   return order.length === list.length ? order : undefined
 }
+// git diff-tree --root only compares a root *tip* to the empty tree. A range may
+// start at the root and end at any descendant, so use the explicit Git object.
+const emptyTree = (tip: string) =>
+  createHash(tip.length === 64 ? 'sha256' : 'sha1')
+    .update('tree 0\0')
+    .digest('hex')
 const diffArgs = (base: string | null, tip: string) => [
   'diff-tree',
   '--no-commit-id',
@@ -40,7 +47,8 @@ const diffArgs = (base: string | null, tip: string) => [
   '--ignore-submodules=none',
   '-r',
   '-M',
-  ...(base ? [base, tip] : ['--root', tip]),
+  base ?? emptyTree(tip),
+  tip,
 ]
 async function files(g: Git, base: string | null, tip: string, signal?: AbortSignal) {
   const args = diffArgs(base, tip)

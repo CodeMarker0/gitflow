@@ -8,10 +8,21 @@ declare function acquireVsCodeApi(): {
 const api = acquireVsCodeApi()
 const bridge: Bridge = {
   post: (m) => api.postMessage(m),
-  load: () => api.getState() ?? JSON.parse(localStorage.getItem('gitflow-layout') ?? '{}'),
+  load: () => {
+    try {
+      const state = api.getState() ?? JSON.parse(localStorage.getItem('gitflow-layout') ?? '{}')
+      return state && typeof state === 'object' && !Array.isArray(state) ? state : {}
+    } catch {
+      return {}
+    }
+  },
   save: (s) => {
     api.setState(s)
-    localStorage.setItem('gitflow-layout', JSON.stringify(s))
+    try {
+      localStorage.setItem('gitflow-layout', JSON.stringify(s))
+    } catch {
+      /* The panel state remains available. */
+    }
   },
   listen: (cb) => {
     const onMessage = (e: MessageEvent) => {

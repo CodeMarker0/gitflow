@@ -92,6 +92,13 @@ export function useHistory(bridge: Bridge) {
   function notify(r: Response) {
     if (r.type === 'notice') {
       say(r.text)
+      if (r.head) {
+        // Old commits can still be reachable via another branch after a rewrite.
+        // Never leave those commits armed for a second batch operation.
+        clearReview()
+        current.value = undefined
+        selected.value = new Set([r.head])
+      }
       if (r.refresh) refresh()
     }
     if (r.type === 'refresh') refresh()
@@ -106,6 +113,15 @@ export function useHistory(bridge: Bridge) {
       repos.value = r.repos
       if (!r.repos.length) {
         rpc.reset()
+        list.value = []
+        hits.value = []
+        loaded = []
+        names.value = []
+        matches.value = new Set()
+        selected.value = new Set()
+        query.value = input.value = ''
+        searching.value = false
+        more.value = false
         clearReview()
         root.value = ''
         meta.value = undefined
@@ -158,7 +174,7 @@ export function useHistory(bridge: Bridge) {
         say(t('Line could not be mapped to this diff.', '无法将该行对应到此差异。'))
     })
   }
-  function select(index: number, shift = false, toggle = false, open = false) {
+  function select(index: number, shift = false, toggle = false, open = false, source?: Target) {
     const c = rows.value[index]?.commit
     if (!c) return
     const next = new Set<string>()
@@ -186,7 +202,7 @@ export function useHistory(bridge: Bridge) {
     parent.value = 0
     if (small.value && !shift && !toggle) detail.value = true
     if (open || next.size > 1) prefs.value.inspect = true
-    inspect()
+    inspect(source?.path, source?.line)
   }
   function snapshot(): View {
     const top = table.value?.top() ?? 0
@@ -212,6 +228,7 @@ export function useHistory(bridge: Bridge) {
         )
     anchor = i
     current.value = selectedRows.length > 1 ? undefined : all[i]?.commit
+    if (!all.length) detail.value = false
     selected.value = new Set(
       (selectedRows.length ? selectedRows : all.slice(i, i + 1)).map((r) => r.commit.id)
     )
@@ -268,10 +285,12 @@ export function useHistory(bridge: Bridge) {
     }
     const item = target
     target = undefined
-    select(index)
-    if (item?.line) inspect(item.path, item.line)
+    select(index, false, false, false, item)
     nextTick(() => table.value?.go(index, true))
   }
+  // The last accepted query and the query in flight can differ while Git is
+  // reading metadata. Never restart an older filter over a new Enter keypress.
+  let desiredQuery = ''
   let requested = 0
   function page(view?: View, until?: string, reset = false) {
     if (!meta.value) return
@@ -350,7 +369,8 @@ export function useHistory(bridge: Bridge) {
       )
         scope.value = 'all'
       page(flat.value ? undefined : view, target?.id, true)
-      if (query.value) search(query.value, flat.value ? view : undefined)
+      if (desiredQuery)
+        search(desiredQuery, flat.value && desiredQuery === query.value ? snapshot() : undefined)
     })
   }
   function choose(key: string, initial?: Target) {
@@ -375,12 +395,17 @@ export function useHistory(bridge: Bridge) {
     find.value = false
     showBack.value = false
     matches.value = new Set()
-    previous = undefined
-    input.value = query.value = initial?.path && !initial.id ? 'path:' + quote(initial.path) : ''
+    previous = results = undefined
+    more.value = searching.value = false
+    desiredQuery =
+      input.value =
+      query.value =
+        initial?.path && !initial.id ? 'path:' + quote(initial.path) : ''
     syntax.value = ''
     refresh()
   }
   function search(s: string, view?: View) {
+    desiredQuery = s
     if (!meta.value) return
     searching.value = true
     syntax.value = ''
@@ -390,6 +415,7 @@ export function useHistory(bridge: Bridge) {
       (r) => {
         if (r.type === 'error') {
           syntax.value = r.message
+          desiredQuery = query.value
           searching.value = false
           return
         }
@@ -421,7 +447,9 @@ export function useHistory(bridge: Bridge) {
     rpc.cancel('search')
     searching.value = false
     syntax.value = ''
+    desiredQuery = query.value
     input.value = s
+    if (small.value) detail.value = false
     showBack.value = false
     const text = s.trim()
     if (text.length > 8192) {
@@ -430,7 +458,7 @@ export function useHistory(bridge: Bridge) {
     }
     if (!text) {
       const was = !!query.value
-      query.value = ''
+      desiredQuery = query.value = ''
       hits.value = []
       matches.value = new Set()
       version.value++
@@ -502,10 +530,11 @@ export function useHistory(bridge: Bridge) {
     rebuild()
   }
   function changeScope(s: string) {
+    if (small.value) detail.value = false
     scope.value = s
     requested = loaded.length
     page(snapshot(), undefined, true)
-    if (query.value) search(query.value)
+    if (desiredQuery) search(desiredQuery)
   }
   function loadAuthors() {
     if (!names.value.length)
@@ -532,6 +561,10 @@ export function useHistory(bridge: Bridge) {
       if (file.value) preview(file.value)
     }
   )
+  watch(small, (narrow) => {
+    if (narrow) detail.value = false
+    else if (prefs.value.inspect && !data.value && ids.value.length) inspect()
+  })
   function start() {
     call({ op: 'init' })
   }

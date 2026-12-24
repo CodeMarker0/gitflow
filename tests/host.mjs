@@ -20,7 +20,8 @@ const dir = mkdtempSync(join(tmpdir(), 'gitflow-host-')),
   profile = join(dir, 'profile'),
   extensions = join(dir, 'extensions')
 const sample = Number(process.argv.find((s) => s.startsWith('--memory='))?.split('=')[1] ?? 0)
-const performWrite = process.argv.includes('--write')
+const full = process.argv.includes('--full')
+const performWrite = full || process.argv.includes('--write')
 const installed = performWrite || process.argv.includes('--installed')
 const screen = resolve('artifacts/screenshots')
 mkdirSync(screen, { recursive: true })
@@ -81,13 +82,38 @@ const add = (title, content) => {
   git('add', 'src/demo.ts')
   git('commit', '-qm', title)
 }
-add('feat: add Redis deadline', 'export const timeout = 5000\n')
-const initial = git('rev-parse', 'HEAD')
+const original = 'src/初 始.ts'
+let launchTarget = workspace
+if (full) {
+  writeFileSync(join(workspace, original), 'export const timeout = 5000\n')
+  git('add', original)
+  git('commit', '-qm', 'feat: add Redis deadline')
+  git('mv', original, 'src/demo.ts')
+  git('commit', '-qm', 'rename the active file')
+  const extra = join(dir, 'second')
+  mkdirSync(extra)
+  execFileSync('git', ['init', '-qb', 'main'], { cwd: extra, windowsHide: true })
+  launchTarget = join(dir, 'exercise.code-workspace')
+  writeFileSync(launchTarget, JSON.stringify({ folders: [{ path: workspace }, { path: extra }] }))
+  writeFileSync(join(workspace, '.git', 'info', 'exclude'), '/large.txt\n')
+  writeFileSync(join(workspace, 'large.txt'), 'large\n'.repeat(150005))
+} else add('feat: add Redis deadline', 'export const timeout = 5000\n')
+const sourceRev = git('rev-parse', full ? 'HEAD~' : 'HEAD')
 for (let i = 1; i <= 6; i++)
   add(
     'feat: update worker batch size to ' + i,
     'export const timeout = 5000\nexport const batch = ' + i + '\n'
   )
+if (full) {
+  git('checkout', '-qb', 'incoming', 'HEAD~2')
+  for (const n of [1, 2]) {
+    writeFileSync(join(workspace, 'added.txt'), String(n) + '\n')
+    git('add', 'added.txt')
+    git('commit', '-qm', 'from-side ' + n + ' <img src=x onerror=alert(1)>')
+  }
+  git('checkout', '-q', 'main')
+  git('tag', 'stable', 'HEAD~4')
+}
 const server = createServer()
 await new Promise((res) => server.listen(0, '127.0.0.1', res))
 const port = server.address().port
@@ -136,11 +162,16 @@ const args = [
   '--remote-debugging-port=' + port,
   '--extensionDevelopmentPath=' + (installed ? join(dir, 'harness') : process.cwd()),
   ...(performWrite ? [] : ['--extensionTestsPath=' + resolve('tests/host.cjs')]),
-  workspace,
+  launchTarget,
 ]
 const child = spawn(exe, args, {
   windowsHide: true,
-  env: { ...process.env, GITFLOW_TEST_DIR: dir, GITFLOW_MEMORY: String(sample) },
+  env: {
+    ...process.env,
+    GITFLOW_TEST_DIR: dir,
+    GITFLOW_MEMORY: String(sample),
+    GITFLOW_FULL: full ? '1' : '',
+  },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
 child.stdout.on('data', (s) => {
@@ -170,6 +201,7 @@ try {
   browser = await chromium.connectOverCDP('http://127.0.0.1:' + port)
   const pages = () => browser.contexts().flatMap((c) => c.pages())
   const page = await wait(() => pages().find((p) => p.url().includes('workbench')))
+  if (full) await page.setViewportSize({ width: 1440, height: 900 })
   page.on('console', (m) => {
     if (m.type() === 'error') console.error('Renderer', m.text().slice(0, 500))
   })
@@ -188,10 +220,17 @@ try {
         return f
   }, 180)
   await f.locator('.line.plus').first().waitFor({ timeout: 8000 })
-  assert.ok((await f.locator('.commit.selected').getAttribute('aria-label')).includes(initial))
+  assert.ok((await f.locator('.commit.selected').getAttribute('aria-label')).includes(sourceRev))
   await f.locator('.target-line').waitFor({ timeout: 5000 })
   await sleep(400)
   await page.screenshot({ path: join(screen, installed ? 'installed.png' : 'host.png') })
+  if (full) {
+    await f.locator('.file.active').filter({ hasText: original }).waitFor({ timeout: 10000 })
+    await f.locator('.summary [title="Open in editor"]').click()
+    await wait(() => existsSync(join(dir, 'native')))
+    assert.equal(read('native'), 'export const timeout = 5000\n')
+    console.log('Verified dirty large-file recovery, rename-aware blame and native diff')
+  }
   writeFileSync(join(dir, 'next'), '')
   await wait(() => existsSync(join(dir, 'history')))
   await f.locator('.chip').waitFor({ timeout: 8000 })
@@ -202,6 +241,19 @@ try {
   await page.screenshot({ path: join(screen, 'host-preview.png') })
   if (performWrite) {
     const before = git('rev-parse', 'HEAD')
+    if (full) {
+      await f.locator('dialog .primary').click()
+      await page
+        .locator('.monaco-dialog-box .monaco-button')
+        .filter({ hasText: 'Cancel' })
+        .first()
+        .click({ timeout: 8000 })
+      await f.locator('dialog').waitFor({ state: 'hidden', timeout: 10000 })
+      assert.equal(git('rev-parse', 'HEAD'), before)
+      assert.equal(git('for-each-ref', 'refs/gitflow'), '')
+      await f.locator('.multi').getByText('Squash').click()
+      await f.locator('dialog textarea').waitFor({ timeout: 15000 })
+    }
     const tree = git('rev-parse', 'HEAD^{tree}')
     const earlier = git('rev-parse', 'HEAD~4')
     await f.locator('dialog textarea').fill('feat: tune worker batch size')
@@ -231,6 +283,56 @@ try {
     await wait(() => git('rev-parse', 'HEAD') === before, 80)
     assert.equal(git('status', '--porcelain'), '')
     console.log('Confirmed squash and restored backup in the isolated host')
+    if (full) {
+      await wait(() => f.locator('#row0 .msg').filter({ hasText: 'size to 6' }).count())
+      await sleep(750)
+      const choose = async (label) => {
+        await f.locator('.toolbar .repo').click()
+        await f.locator('.popup.repo button').filter({ hasText: label }).click({ timeout: 8000 })
+      }
+      await choose('second')
+      await f.locator('.empty strong').filter({ hasText: 'No commits' }).waitFor({ timeout: 10000 })
+      await choose('work')
+      await f.locator('.commit.selected').waitFor({ timeout: 8000 })
+      // A branch switch without a change of SHA should still update the active label.
+      git('checkout', '-qb', 'same-head')
+      await f.locator('.ref.current').filter({ hasText: 'same-head' }).waitFor({ timeout: 18000 })
+      git('checkout', '-q', 'main')
+      await f.locator('.ref.current').filter({ hasText: 'main' }).waitFor({ timeout: 18000 })
+      const search = f.locator('.search input')
+      const applyBatch = async (query, action) => {
+        await search.fill(query)
+        await search.press('Enter')
+        await f
+          .locator('.chip')
+          .filter({ hasText: query.split(' ')[0] })
+          .waitFor({ timeout: 10000 })
+        await f
+          .locator('.conditions [role=status]')
+          .filter({ hasText: '2 results' })
+          .waitFor({ timeout: 15000 })
+        assert.equal(await f.locator('.commit').count(), 2)
+        assert.equal(await f.locator('.commit img').count(), 0)
+        await f.locator('#row0').click()
+        await f.locator('#row1').click({ modifiers: ['Shift'] })
+        await f.locator('.multi').getByText(action).click()
+        await f.locator('dialog .primary').click({ timeout: 20000 })
+        await confirm.click({ timeout: 8000 })
+        await f.locator('dialog').waitFor({ state: 'hidden', timeout: 30000 })
+        await f.locator('.toast').filter({ hasText: '→' }).waitFor({ timeout: 10000 })
+        await sleep(1000)
+      }
+      await applyBatch('branch:incoming from-side', 'Cherry-pick')
+      assert.equal(git('show', 'HEAD:added.txt'), '2')
+      assert.equal(git('rev-parse', 'HEAD~2'), before)
+      await applyBatch('branch:main from-side', 'Revert')
+      assert.equal(git('rev-parse', 'HEAD^{tree}'), tree)
+      assert.equal(git('status', '--porcelain'), '')
+      assert.equal(git('for-each-ref', '--format=%(refname)', 'refs/gitflow/backups').split('\n').length, 3)
+      console.log(
+        'Verified native cancellation, multiple repositories, empty history, safe HTML, cherry-pick and revert'
+      )
+    }
   }
   writeFileSync(join(dir, 'done'), '')
   if (sample) {
@@ -288,5 +390,6 @@ try {
   await browser?.close().catch(() => {})
   for (let i = 0; i < 80 && child.exitCode === null; i++) await sleep(100)
   if (child.exitCode === null) child.kill()
-  if (!process.exitCode) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  if (process.env.GITFLOW_KEEP_TEST_DIR !== '1')
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 }

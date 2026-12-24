@@ -3,7 +3,7 @@ import { mkdtemp, realpath, rmdir, stat, open, unlink, readFile } from 'node:fs/
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Git, GitError } from './cli'
-import { metadata } from './history'
+import { currentBranch, metadata } from './history'
 import { items, linearOrder, type Item } from './review'
 import type { Action, Plan } from '../protocol'
 
@@ -14,6 +14,7 @@ export interface Backup {
   after?: string
   branch: string
   action: Action
+  paused?: { head: string; paths: string[] }
   phase: 'pending' | 'done' | 'aborted' | 'failed' | 'restored'
 }
 export interface Ledger {
@@ -289,6 +290,22 @@ export class Operations {
     const entries = this.ledger.read().filter((r) => r.ref !== b.ref)
     await this.ledger.write([b, ...entries])
   }
+  private async rememberConflict(b: Backup) {
+    if (!(await this.pending(b))) {
+      b.phase = 'failed'
+    } else {
+      const head = await this.git.line(['rev-parse', 'HEAD'])
+      // The sequencer has staged its clean changes and marked conflicted paths.
+      // Only these paths may be resolved by a later Continue or Abort.
+      const paths = (
+        await this.git.run(['diff', '--cached', '--name-only', '--no-renames', '-z', head, '--'])
+      )
+        .split('\0')
+        .filter(Boolean)
+      b.paused = { head, paths }
+    }
+    await this.save(b)
+  }
   async execute(token: string, message: string) {
     const g = this.git
     const plan = this.plans.get(token)
@@ -319,28 +336,19 @@ export class Operations {
         if (plan.action === 'squash') b.after = await squash(g, plan, message)
         else {
           await clean(g)
-          if (
-            (await g.line(['rev-parse', 'HEAD'])) !== b.before ||
-            (await g.line(['symbolic-ref', '--short', 'HEAD'])) !== b.branch
-          )
+          if ((await g.line(['rev-parse', 'HEAD'])) !== b.before || (await currentBranch(g)) !== b.branch)
             throw Error(g.t('Branch changed before execution.', '执行前分支已改变。'))
           await g.run([plan.action, ...(plan.action === 'revert' ? ['--no-edit'] : []), ...plan.order], write)
           b.after = await g.line(['rev-parse', 'HEAD'])
         }
         await clean(g)
-        if (
-          (await g.line(['rev-parse', 'HEAD'])) !== b.after ||
-          (await g.line(['symbolic-ref', '--short', 'HEAD'])) !== b.branch
-        )
+        if ((await g.line(['rev-parse', 'HEAD'])) !== b.after || (await currentBranch(g)) !== b.branch)
           throw Error(g.t('Unexpected branch or HEAD after operation.', '操作后分支或 HEAD 异常。'))
         b.phase = 'done'
         await this.save(b)
         return b
       } catch (e) {
-        if (!(await this.pending(b))) {
-          b.phase = 'failed'
-          await this.save(b)
-        }
+        await this.rememberConflict(b)
         throw Error((e as Error).message + '\n' + g.t('Backup: ', '备份：') + b.ref)
       }
     })
@@ -375,10 +383,7 @@ export class Operations {
       if (!entry || !/^refs\/gitflow\/backups\/\d+-[0-9a-f]{8}$/.test(ref)) throw Error('Invalid backup')
       const b = { ...entry }
       const head = await g.line(['rev-parse', 'HEAD'])
-      if (
-        (await g.line(['symbolic-ref', '--short', 'HEAD'])) !== b.branch ||
-        (await g.line(['rev-parse', ref])) !== b.before
-      )
+      if ((await currentBranch(g)) !== b.branch || (await g.line(['rev-parse', ref])) !== b.before)
         throw Error(g.t('Branch or backup changed.', '分支或备份已改变。'))
       if (mode === 'restore') {
         if (!b.after || head !== b.after || b.phase !== 'done')
@@ -401,11 +406,50 @@ export class Operations {
       } else {
         if (!(await this.pending(b)) || !(await ancestor(g, b.before, head)))
           throw Error(g.t('No matching operation in progress.', '未检测到对应的操作。'))
-        await g.run([b.action, '--' + mode], write)
+        if (!b.paused || head !== b.paused.head)
+          throw Error(
+            g.t(
+              'Cannot verify the paused operation. Check git status.',
+              '无法核实暂停时的状态，请检查 git status。'
+            )
+          )
+        const affected = new Set(b.paused.paths)
+        for (const side of [['--cached'], []]) {
+          const changes = (
+            await g.run(['diff', ...side, '--name-only', '--no-renames', '-z', head, '--'])
+          ).split('\0')
+          if (changes.some((p) => p && !affected.has(p)))
+            throw Error(
+              g.t(
+                'Protecting unrelated changes. Move them aside before continuing or aborting.',
+                '发现无关改动，请先单独保留这些改动，再继续或中止。'
+              )
+            )
+        }
+        const unresolved = await g.run(['ls-files', '-u', '-z'])
+        if (mode === 'continue' && unresolved)
+          throw Error(g.t('Stage all conflict resolutions before continuing.', '请先解决所有冲突并暂存。'))
+        try {
+          await g.run([b.action, '--' + mode], write)
+        } catch (e) {
+          // A successful step may stop at another conflict. Record its new paths.
+          if (await this.pending(b)) await this.rememberConflict(b)
+          throw e
+        }
+        delete b.paused
         if (mode === 'continue') {
           b.after = await g.line(['rev-parse', 'HEAD'])
           b.phase = 'done'
-        } else b.phase = 'aborted'
+        } else {
+          if ((await g.line(['rev-parse', 'HEAD'])) !== b.before)
+            throw Error(
+              g.t(
+                'Abort did not restore the original HEAD. Check git status.',
+                '中止后未回到原 HEAD，请检查 git status。'
+              )
+            )
+          b.phase = 'aborted'
+        }
       }
       await this.save(b)
       return b

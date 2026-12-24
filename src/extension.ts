@@ -5,14 +5,15 @@ import { pathName } from './protocol'
 import { Git } from './git/cli'
 import { Operations, type Backup } from './git/operations'
 import { metadata, history, authors } from './git/history'
-import { review, diff, patch } from './git/review'
+import { patch } from './git/review'
+import { Inspection } from './git/inspection'
 import { blame, type Attribution } from './git/blame'
 import { relative as ago } from './time'
 import { envelope, type Target, type Meta, type Response, type Change } from './protocol'
 
 interface NativeRepo {
   rootUri: v.Uri
-  state: { HEAD?: { commit?: string }; onDidChange: v.Event<void> }
+  state: { HEAD?: { commit?: string; name?: string }; onDidChange: v.Event<void> }
 }
 interface API {
   git: { path: string }
@@ -54,6 +55,7 @@ export function activate(context: v.ExtensionContext) {
     return managers.get(root)!
   }
   const states = new Map<string, Meta>()
+  let activeInspection: { root: string; session: Inspection } | undefined
   const changeKey = (f: Change) =>
     JSON.stringify([f.tip, f.base, f.path, f.old, f.status, f.add, f.del, f.submodule])
   const jobs = new Map<number, AbortController>()
@@ -92,35 +94,46 @@ export function activate(context: v.ExtensionContext) {
     }
   }
   async function init(id = 0, target?: Target) {
+    const owner = panel
     await discover()
+    if (panel !== owner) return
     send(
       { type: 'init', zh, repos: [...repos].map(([key, g]) => ({ key, name: basename(g.cwd) })), target },
       id
     )
   }
 
-  const docs = new Map<string, string>()
+  // VS Code owns the open document text. Keep only the ability to fetch an
+  // explicitly reviewed blob, never a second copy of up to 50 large files.
+  const docs = new Map<string, () => Promise<string>>()
   subscriptions.push(
     v.workspace.registerTextDocumentContentProvider('gitflow-blob', {
-      provideTextDocumentContent: (uri) => docs.get(uri.toString()) ?? '',
+      provideTextDocumentContent: (uri) => docs.get(uri.toString())?.() ?? '',
     }),
     v.workspace.onDidCloseTextDocument((doc) => docs.delete(doc.uri.toString()))
   )
   async function editor(g: Git, f: Change, signal: AbortSignal) {
-    const blob = async (rev: string | null, file: string, side: string) => {
+    const blob = (rev: string | null, file: string, side: string) => {
       const uri = v.Uri.from({
         scheme: 'gitflow-blob',
         path: '/' + file,
         query: keyOf(g.cwd) + '-' + (rev ?? 'empty') + side,
       })
-      const text = rev ? await g.run(['cat-file', 'blob', rev + ':' + file], { max: 8000000, signal }) : ''
-      if (text.includes('\0')) throw Error(t('Binary content', '二进制文件'))
-      if (docs.size > 50) docs.delete(docs.keys().next().value!)
-      docs.set(uri.toString(), text)
+      const fetch = async () => {
+        const text = rev ? await g.run(['cat-file', 'blob', rev + ':' + file], { max: 8000000, signal }) : ''
+        if (text.includes('\0')) throw Error(t('Binary content', '二进制文件'))
+        return text
+      }
+      if (docs.size >= 50) docs.delete(docs.keys().next().value!)
+      docs.set(uri.toString(), fetch)
       return uri
     }
-    const left = await blob(f.status === 'A' ? null : f.base, f.old, 'left')
-    const right = await blob(f.status === 'D' ? null : f.tip, f.path, 'right')
+    if (f.submodule || f.add < 0)
+      throw Error(
+        t('Use the in-panel patch for submodules or binary files.', '请在检查区查看子模块或二进制补丁。')
+      )
+    const left = blob(f.status === 'A' ? null : f.base, f.old, 'left')
+    const right = blob(f.status === 'D' ? null : f.tip, f.path, 'right')
     signal.throwIfAborted()
     await v.commands.executeCommand(
       'vscode.diff',
@@ -152,7 +165,13 @@ export function activate(context: v.ExtensionContext) {
         const target = initial
         initial = undefined
         await init(id, target)
+        signal.throwIfAborted()
         ready = true
+        if (initial) {
+          const next = initial
+          initial = undefined
+          await init(0, next)
+        }
         return
       }
       const g = repos.get(root)
@@ -160,18 +179,21 @@ export function activate(context: v.ExtensionContext) {
       if (req.op === 'meta') {
         const meta = await metadata(g, signal)
         signal.throwIfAborted()
+        states.clear()
         states.set(root, meta)
+        activeInspection = { root, session: new Inspection(g) }
         return emit({ type: 'meta', meta })
       }
       const m = states.get(root)
-      if (!m) throw Error('Refresh repository')
+      if (!m || activeInspection?.root !== root) throw Error(t('Refresh repository', '请刷新仓库'))
+      const inspection = activeInspection.session
       switch (req.op) {
         case 'authors':
           return emit({ type: 'authors', names: await authors(g, m, signal) })
         case 'log':
           return await history(g, m, req, signal, emit)
         case 'review': {
-          const data = await review(g, req.ids, req.parent, signal)
+          const data = await inspection.review(req.ids, req.parent, signal)
           signal.throwIfAborted()
           files = new Set(data.files.map((f) => root + changeKey(f)))
           return emit({ type: 'review', data })
@@ -181,7 +203,7 @@ export function activate(context: v.ExtensionContext) {
           if (!files.has(root + changeKey(req.file)))
             throw Error(t('Reselect the commit.', '请重新选择提交。'))
           if (req.op === 'diff')
-            return emit({ type: 'diff', ...(await diff(g, req.file, req.ignore, req.large, signal)) })
+            return emit({ type: 'diff', ...(await inspection.diff(req.file, req.ignore, req.large, signal)) })
           await editor(g, req.file, signal)
           break
         }
@@ -218,7 +240,7 @@ export function activate(context: v.ExtensionContext) {
               () => op.execute(req.token, req.message)
             )
             const result = b.action + ' · ' + b.before.slice(0, 10) + ' → ' + b.after!.slice(0, 10)
-            return emit({ type: 'notice', text: result, refresh: true })
+            return emit({ type: 'notice', text: result, refresh: true, head: b.after })
           } catch (e) {
             const record = op.ledger.read()[0]
             if (record && (await op.pending(record))) {
@@ -253,7 +275,10 @@ export function activate(context: v.ExtensionContext) {
   function open(target?: Target) {
     if (panel) {
       panel.reveal()
-      if (target) void init(0, target)
+      if (target) {
+        if (ready) void init(0, target).catch((e) => send({ type: 'error', message: error(e) }))
+        else initial = target
+      }
       return
     }
     initial = target
@@ -272,6 +297,8 @@ export function activate(context: v.ExtensionContext) {
       cancel()
       states.clear()
       files.clear()
+      activeInspection = undefined
+      managers.clear()
       ready = false
       panel = undefined
     })
@@ -436,7 +463,13 @@ export function activate(context: v.ExtensionContext) {
       cache = { file, version, first, last: end, rows }
     }
     const item = cache.rows.get(ln)
-    if (!item || doc.version !== version)
+    if (
+      !item ||
+      doc.version !== version ||
+      doc.isDirty ||
+      ed.selection.active.line !== ln - 1 ||
+      ed !== v.window.activeTextEditor
+    )
       throw Error(t('Line is uncommitted or changed.', '此行尚未提交或已更改。'))
     return { item, repo, ln }
   }
@@ -482,22 +515,28 @@ export function activate(context: v.ExtensionContext) {
     const { item, repo } = await lookup(ed, new AbortController().signal)
     open({ repo, id: item.id, path: item.path, line: item.line })
   })
-  register('toggleBlame', () =>
-    v.workspace
+  register('toggleBlame', () => {
+    trust()
+    return v.workspace
       .getConfiguration('gitflow')
       .update('inlineBlame', active() ? 'off' : 'on', v.ConfigurationTarget.Workspace)
-  )
+  })
   subscriptions.push(
     decoration,
-    v.window.onDidChangeTextEditorSelection(schedule),
+    v.workspace.onDidCloseTextDocument((doc) => {
+      if (cache?.file === doc.uri.toString()) cache = undefined
+    }),
+    v.window.onDidChangeTextEditorSelection((e) => {
+      if (e.textEditor === v.window.activeTextEditor) schedule()
+    }),
     v.window.onDidChangeActiveTextEditor(schedule),
     v.workspace.onDidChangeConfiguration(schedule),
     v.workspace.onDidChangeTextDocument((e) => {
       if (e.document === last?.document) schedule()
     }),
-    v.workspace.onDidSaveTextDocument(() => {
-      cache = undefined
-      schedule()
+    v.workspace.onDidSaveTextDocument((doc) => {
+      if (cache?.file === doc.uri.toString()) cache = undefined
+      if (doc === last?.document) schedule()
     })
   )
   const watchers = new Map<NativeRepo, v.Disposable>()
@@ -505,20 +544,25 @@ export function activate(context: v.ExtensionContext) {
   const watch = (r: NativeRepo) => {
     remember(r.rootUri.fsPath)
     if (watchers.has(r)) return
-    let head = r.state.HEAD?.commit
+    const repoKey = keyOf(r.rootUri.fsPath)
+    let head = r.state.HEAD?.commit,
+      branch = r.state.HEAD?.name
     watchers.set(
       r,
       r.state.onDidChange(() => {
-        if (head === r.state.HEAD?.commit) return
-        if (!head && !states.has(keyOf(r.rootUri.fsPath))) {
-          head = r.state.HEAD?.commit
-          return
-        }
-        head = r.state.HEAD?.commit
+        const current = r.state.HEAD
+        if (head === current?.commit && branch === current?.name) return
+        head = current?.commit
+        branch = current?.name
         cache = undefined
         schedule()
+        if (!states.has(repoKey)) return
         clearTimeout(debounce)
-        debounce = setTimeout(() => send({ type: 'refresh' }), 450)
+        debounce = setTimeout(() => {
+          const active = states.get(repoKey)
+          if (active && (active.head !== (head ?? '') || active.branch !== (branch ?? '')))
+            send({ type: 'refresh' })
+        }, 450)
       })
     )
   }
@@ -529,21 +573,34 @@ export function activate(context: v.ExtensionContext) {
       subscriptions.push(
         api.onDidOpenRepository((r) => {
           watch(r)
-          if (panel && ready) void init()
+          if (panel && ready) void init().catch((e) => send({ type: 'error', message: error(e) }))
           schedule()
         }),
         api.onDidCloseRepository((r) => {
           watchers.get(r)?.dispose()
           watchers.delete(r)
-          repos.delete(keyOf(r.rootUri.fsPath))
-          if (panel && ready) void init()
+          const key = keyOf(r.rootUri.fsPath)
+          repos.delete(key)
+          managers.delete(key)
+          states.delete(key)
+          if (activeInspection?.root === key) {
+            activeInspection = undefined
+            files.clear()
+          }
+          cache = undefined
+          if (panel && ready) void init().catch((e) => send({ type: 'error', message: error(e) }))
         })
       )
     }
     schedule()
   }
   subscriptions.push(
-    v.workspace.onDidGrantWorkspaceTrust(() => void start()),
+    v.workspace.onDidGrantWorkspaceTrust(
+      () =>
+        void start()
+          .then(() => (panel ? init() : undefined))
+          .catch((e) => send({ type: 'error', message: error(e) }))
+    ),
     {
       dispose: () => {
         clearTimeout(debounce)

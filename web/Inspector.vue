@@ -43,21 +43,19 @@ const code = computed(() => {
     if (!show || !l.sign || l.text.length > 2000) return { ...l, parts: undefined }
     const re =
       /(\/\/.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:break|case|class|const|continue|default|defer|else|export|for|func|function|go|if|import|interface|let|new|nil|null|package|range|return|switch|throw|true|false|type|var|void|while|async|await|int|string|bool|error)\b|\b\d+(?:\.\d+)?\b)/g
-    const parts = l.text
-      .split(re)
-      .map((s, n) => ({
-        s,
-        kind:
-          n % 2 === 0
-            ? ''
-            : s.startsWith('//')
-              ? 'comment'
-              : /^["']/.test(s)
-                ? 'string'
-                : /^\d/.test(s)
-                  ? 'number'
-                  : 'keyword',
-      }))
+    const parts = l.text.split(re).map((s, n) => ({
+      s,
+      kind:
+        n % 2 === 0
+          ? ''
+          : s.startsWith('//')
+            ? 'comment'
+            : /^["']/.test(s)
+              ? 'string'
+              : /^\d/.test(s)
+                ? 'number'
+                : 'keyword',
+    }))
     return { ...l, parts }
   })
 })
@@ -282,8 +280,7 @@ const summary = computed(
               : patch.status === 'binary'
                 ? t('Binary file', '二进制文件')
                 : t('Submodule', '子模块')
-          }}</span
-          ><button class="primary" @click="emit('large')">{{ t('Load patch', '加载补丁') }}</button>
+          }}</span><button class="primary" @click="emit('large')">{{ t('Load patch', '加载补丁') }}</button>
         </div>
         <div v-else-if="patch && !patch.text" class="empty">
           {{ t('No visible differences', '无可见差异') }}
@@ -297,8 +294,7 @@ const summary = computed(
               class="line"
               :class="[l.kind, { 'target-line': line && line === l.right }]"
             >
-              <span class="ln">{{ l.left || '' }}</span
-              ><span class="ln">{{ l.right || '' }}</span
+              <span class="ln">{{ l.left || '' }}</span><span class="ln">{{ l.right || '' }}</span
               ><span class="sign">{{ l.sign }}</span
               ><span v-if="l.parts"
                 ><span v-for="(part, n) in l.parts" :key="n" :class="part.kind">{{ part.s }}</span></span

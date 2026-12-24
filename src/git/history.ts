@@ -1,10 +1,16 @@
 import { Git } from './cli'
 import type { Request, Commit, Meta, Ref, Response } from '../protocol'
 import { parse, type Term } from '../query'
+// --short can disambiguate a local branch as "heads/main" when a tag
+// named main also exists. Match the full symbolic ref instead.
+export async function currentBranch(g: Git, signal?: AbortSignal) {
+  const ref = await g.line(['symbolic-ref', '-q', 'HEAD'], { signal, ok: [1] })
+  return ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : ''
+}
 export async function metadata(g: Git, signal?: AbortSignal): Promise<Meta> {
   const opt = { signal, ok: [1] }
   const [branch, head, shallow, me, lines] = await Promise.all([
-    g.line(['symbolic-ref', '--short', '-q', 'HEAD'], opt),
+    currentBranch(g, signal),
     g.line(['rev-parse', '--verify', '-q', 'HEAD'], opt),
     g.line(['rev-parse', '--is-shallow-repository'], opt),
     g.line(['config', '--get', 'user.email'], opt),
@@ -30,6 +36,10 @@ export async function metadata(g: Git, signal?: AbortSignal): Promise<Meta> {
 }
 
 type Log = Extract<Request, { op: 'log' }>
+// A metadata refresh replaces its snapshot, invalidating the cursor immediately.
+// Only uninterrupted single-tip first-parent prefixes can resume without --skip.
+const provenLinear = new WeakMap<Meta, string>()
+const cursorBySnapshot = new WeakMap<Meta, { tip: string; first: boolean; offset: number; next: string }>()
 const all = ['--branches', '--tags', '--remotes']
 function revisions(g: Git, m: Meta, branches: string[], scope: string) {
   const names = branches.length ? branches : scope === 'all' || scope === 'current' ? [] : [scope]
@@ -67,6 +77,8 @@ export async function history(
   const words = values('text').map((x) => x.toLowerCase())
   const after = values('after').map((d) => +new Date(d + 'T00:00:00')),
     before = values('before').map((d) => +new Date(d + 'T00:00:00'))
+  const minDate = after.length ? Math.min(...after) : -Infinity
+  const maxDate = before.length ? Math.max(...before) : Infinity
   const revs = revisions(g, m, values('branch'), req.scope)
   const searching = terms.length > 0
   const pageSize = Math.max(300, req.limit ?? 0)
@@ -84,26 +96,49 @@ export async function history(
     '--',
     ...paths,
   ]
+  const cursor = cursorBySnapshot.get(m)
+  const resume =
+    !searching &&
+    revs.length === 1 &&
+    cursor?.tip === revs[0] &&
+    cursor.first === req.first &&
+    cursor.offset === req.skip
+      ? cursor.next
+      : undefined
+  let linear = false
   // A single tip has only one valid topological order up to the first merge.
   // Avoid a full reachability walk for that prefix. Resume in Git topo order at the fork.
   async function* ordered() {
     let skip = req.skip
     const fields = words.length ? 7 : 6
-    if (revs.length === 1 && !paths.length && skip === 0) {
+    if (paths.length && revs.length === 1 && provenLinear.get(m) === revs[0]) {
+      yield* g.records(args, fields, signal)
+      return
+    }
+    if (revs.length === 1 && !paths.length && (skip === 0 || resume)) {
+      linear = true
+      const prefix = args.slice(1)
+      if (resume) prefix[prefix.length - 2] = resume
       let fork = false
       for await (const record of g.records(
-        [args[0], ...(unlimited ? [] : ['-n' + (pageSize + 1)]), ...args.slice(1)],
+        [args[0], ...(unlimited ? [] : ['-n' + (pageSize + 1)]), ...prefix],
         fields,
         signal
       )) {
         if (!req.first && record[1].includes(' ')) {
+          linear = false
           fork = true
           break
         }
         yield record
         skip++
       }
-      if (!fork) return
+      if (!fork) {
+        // Exhausting an unfiltered ancestry walk proves there are no merges.
+        // Do not infer this from a truncated page, first-parent or cancelled scan.
+        if (searching && !req.first && req.skip === 0) provenLinear.set(m, revs[0])
+        return
+      }
     }
     yield* g.records(
       [
@@ -132,23 +167,24 @@ export async function history(
         !authors.some((a) => (author + ' <' + email + '>').toLowerCase().includes(a))
       )
         continue
-      if (
-        (after.length && Date.parse(date) < Math.min(...after)) ||
-        (before.length && Date.parse(date) >= Math.max(...before))
-      )
-        continue
+      if (after.length || before.length) {
+        const when = Date.parse(date)
+        if (when < minDate || when >= maxDate) continue
+      }
       if (words.length) {
         const msg = body.toLowerCase()
         if (!words.some((w) => msg.includes(w))) continue
       }
       if (!searching && seen >= stopAt) {
+        if (linear)
+          cursorBySnapshot.set(m, { tip: revs[0], first: req.first, offset: req.skip + seen, next: id })
         more = true
         break
       }
       seen++
       if (req.seek === id) stopAt = seen + 120
       rows.push({ id, parents: parents ? parents.split(' ') : [], author, email, date, title })
-      if ((searching || req.seek) && rows.length >= (initial && searching ? 32 : 600)) {
+      if ((searching || req.seek || pageSize > 600) && rows.length >= (initial && searching ? 32 : 600)) {
         emit({ type: 'rows', rows, done: false, more: false })
         rows = []
         initial = false

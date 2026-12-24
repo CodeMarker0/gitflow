@@ -361,6 +361,9 @@ aside input,
   grid-template-columns: var(--cols);
   align-items: center;
 }
+.head.covered {
+  visibility: hidden;
+}
 .head {
   height: 28px;
   flex: none;

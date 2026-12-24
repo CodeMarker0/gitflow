@@ -132,7 +132,7 @@ const bridge: Bridge = {
                 ? '没有读取仓库的权限，请检查文件权限。'
                 : 'Permission denied. Check access to the repository.',
             })
-          : emit({ type: 'meta', meta })
+          : emit({ type: 'meta', meta }, params.has('race') ? 100 : 8)
       case 'log': {
         const terms = parse(req.query)
         const rows = commits.filter((c) =>
@@ -144,12 +144,15 @@ const bridge: Bridge = {
                 : true
           )
         )
-        return emit({
-          type: 'rows',
-          rows: req.query ? rows : rows.slice(req.skip, req.skip + (req.limit ?? 300)),
-          more: !req.query && req.skip + (req.limit ?? 300) < rows.length,
-          done: true,
-        })
+        return emit(
+          {
+            type: 'rows',
+            rows: req.query ? rows : rows.slice(req.skip, req.skip + (req.limit ?? 300)),
+            more: !req.query && req.skip + (req.limit ?? 300) < rows.length,
+            done: true,
+          },
+          params.has('race') && req.query === 'worker' ? 300 : 8
+        )
       }
       case 'authors':
         return emit({ type: 'authors', names: [...new Set(commits.map((c) => c.author))] })

@@ -245,7 +245,7 @@ function when(c: Commit) {
 </script>
 <template>
   <div class="history" :style="{ '--cols': cols, '--row': size + 'px' }">
-    <div class="grid head">
+    <div class="grid head" :class="{ covered: selected.size > 1 }">
       <span v-if="!flat" class="graphcol"
         >{{ t('Graph', '提交图')
         }}<Split

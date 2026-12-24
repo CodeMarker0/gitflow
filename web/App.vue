@@ -215,6 +215,7 @@ function keyboard(e: KeyboardEvent) {
 }
 function planFor(a: Action) {
   hide()
+  if (input.value.trim() !== query.value || busy.value) return
   action.value = a
   dialog.value = 'plan'
   plan.value = undefined
@@ -543,7 +544,12 @@ onUnmounted(() => {
             <button class="icon" :title="t('Export patch', '导出补丁')" @click="call({ op: 'patch', ids })">
               <Icon name="export" />
             </button>
-            <button v-for="a in actions" :key="a" :disabled="!data" @click="planFor(a)">
+            <button
+              v-for="a in actions"
+              :key="a"
+              :disabled="!data || busy || input.trim() !== query"
+              @click="planFor(a)"
+            >
               {{ actionName(a) }}
             </button>
             <button v-if="small" class="icon" @click="open"><Icon name="arrow-right" /></button>
@@ -725,7 +731,12 @@ onUnmounted(() => {
         >
           <Icon name="export" />{{ t('Export selected patch', '导出所选补丁') }}
         </button>
-        <button v-for="a in actions" :key="a" :disabled="!ids.length" @click="planFor(a)">
+        <button
+          v-for="a in actions"
+          :key="a"
+          :disabled="!ids.length || busy || input.trim() !== query"
+          @click="planFor(a)"
+        >
           <Icon :name="a === 'squash' ? 'git-merge' : a === 'revert' ? 'discard' : 'git-pull-request'" />{{
             actionName(a)
           }}

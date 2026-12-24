@@ -161,23 +161,35 @@ export class Git {
       throw Error(this.t('Repository root changed', '仓库根目录已变更'))
   }
   async *records(args: string[], count: number, signal?: AbortSignal) {
-    let tail = Buffer.alloc(0),
+    // Keep slices while a field spans chunks. Concatenating the entire previous
+    // buffer for every read makes multi-megabyte messages quadratic.
+    let fragments: Buffer[] = [],
+      size = 0,
       fields: string[] = []
     for await (const chunk of this.stream(args, { signal })) {
-      const buf = tail.length ? Buffer.concat([tail, chunk]) : chunk
-      let i = 0,
-        end
-      while ((end = buf.indexOf(0, i)) !== -1) {
-        fields.push(buf.toString('utf8', i, end))
-        i = end + 1
+      let start = 0
+      while (start < chunk.length) {
+        const end = chunk.indexOf(0, start)
+        size += (end === -1 ? chunk.length : end) - start
+        if (size > 16000000) throw new TooLarge('Git record exceeds 16 MB')
+        if (end === -1) {
+          fragments.push(chunk.subarray(start))
+          break
+        }
+        if (fragments.length) {
+          fragments.push(chunk.subarray(start, end))
+          fields.push(Buffer.concat(fragments, size).toString('utf8'))
+          fragments = []
+        } else fields.push(chunk.toString('utf8', start, end))
+        size = 0
+        start = end + 1
         if (fields.length === count) {
+          signal?.throwIfAborted()
           yield fields
           fields = []
         }
       }
-      tail = Buffer.from(buf.subarray(i))
-      if (tail.length > 16000000) throw new TooLarge('Git record exceeds 16 MB')
     }
-    if (fields.length || tail.length) throw Error('Incomplete Git record')
+    if (fields.length || size) throw Error('Incomplete Git record')
   }
 }
