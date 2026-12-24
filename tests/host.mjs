@@ -284,7 +284,10 @@ try {
     assert.equal(git('status', '--porcelain'), '')
     console.log('Confirmed squash and restored backup in the isolated host')
     if (full) {
-      await wait(() => f.locator('#row0 .msg').filter({ hasText: 'size to 6' }).count())
+      // Other tips may lead the topological order, especially with equal timestamps.
+      const restored = f.locator('.commit:has(.ref.current)').filter({ hasText: 'size to 6' })
+      await restored.waitFor({ timeout: 20000 })
+      assert.ok((await restored.getAttribute('aria-label')).includes(before))
       await sleep(750)
       const choose = async (label) => {
         await f.locator('.toolbar .repo').click()
@@ -301,6 +304,7 @@ try {
       await f.locator('.ref.current').filter({ hasText: 'same-head' }).waitFor({ timeout: 18000 })
       git('checkout', '-q', 'main')
       await f.locator('.ref.current').filter({ hasText: 'main' }).waitFor({ timeout: 18000 })
+      console.log('Verified distinct workspace roots and same-commit branch refresh')
       const search = f.locator('.search input')
       const applyBatch = async (query, action) => {
         await search.fill(query)
@@ -317,7 +321,7 @@ try {
         assert.equal(await f.locator('.commit img').count(), 0)
         await f.locator('#row0').click()
         await f.locator('#row1').click({ modifiers: ['Shift'] })
-        await f.locator('.multi').getByText(action).click()
+        await f.locator('.multi').getByText(action).click({ timeout: 12000 })
         await f.locator('dialog .primary').click({ timeout: 20000 })
         await confirm.click({ timeout: 8000 })
         await f.locator('dialog').waitFor({ state: 'hidden', timeout: 30000 })
@@ -365,7 +369,11 @@ try {
 } catch (e) {
   console.error(e, dir)
   for (const p of browser?.contexts().flatMap((c) => c.pages()) ?? []) {
-    for (const frame of p.frames())
+    for (const frame of p.frames()) {
+      // Only log text from the generated fixture's Git Flow view, not the IDE.
+      const view = frame.locator('main .workspace, main .toast, main .empty')
+      const state = await view.allTextContents().catch(() => [])
+      if (state.length) console.error('Fixture state', state.join(' ').slice(0, 1000))
       console.error(
         (
           await frame
@@ -376,6 +384,7 @@ try {
           .join(' ')
           .slice(-500)
       )
+    }
   }
   for (const p of browser?.contexts().flatMap((c) => c.pages()) ?? []) {
     console.error(
