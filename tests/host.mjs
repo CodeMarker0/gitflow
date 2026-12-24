@@ -20,6 +20,8 @@ const dir = mkdtempSync(join(tmpdir(), 'gitflow-host-')),
   profile = join(dir, 'profile'),
   extensions = join(dir, 'extensions')
 const sample = Number(process.argv.find((s) => s.startsWith('--memory='))?.split('=')[1] ?? 0)
+const cycles = Number(process.argv.find((s) => s.startsWith('--cycles='))?.split('=')[1] ?? 10)
+assert.ok(Number.isInteger(cycles) && cycles > 0 && cycles <= 1000)
 const full = process.argv.includes('--full')
 const performWrite = full || process.argv.includes('--write')
 const installed = performWrite || process.argv.includes('--installed')
@@ -170,6 +172,7 @@ const child = spawn(exe, args, {
     ...process.env,
     GITFLOW_TEST_DIR: dir,
     GITFLOW_MEMORY: String(sample),
+    GITFLOW_CYCLES: String(cycles),
     GITFLOW_FULL: full ? '1' : '',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -343,7 +346,7 @@ try {
   writeFileSync(join(dir, 'done'), '')
   if (sample) {
     const visibleMs = []
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < cycles; i++) {
       await wait(() => existsSync(join(dir, 'opening' + i)))
       const frame = await wait(async () => {
         for (const frame of frames())
@@ -360,9 +363,12 @@ try {
       writeFileSync(join(dir, 'view' + i), '')
     }
     await wait(() => existsSync(join(dir, 'heap')))
-    const output = { sample, visibleMs, heap: JSON.parse(read('heap')) }
+    const output = { sample, cycles, visibleMs, heap: JSON.parse(read('heap')), rss: JSON.parse(read('rss')) }
     console.log(JSON.stringify(output))
-    writeFileSync(resolve('artifacts/host-' + sample + '.json'), JSON.stringify(output, null, 2))
+    writeFileSync(
+      resolve('artifacts/host-' + sample + (cycles === 10 ? '' : '-' + cycles + 'x') + '.json'),
+      JSON.stringify(output, null, 2)
+    )
   }
   await wait(() => existsSync(join(dir, 'pass')))
   console.log('Host commands, blame target, path history and squash preview passed')

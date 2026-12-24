@@ -96,16 +96,23 @@ exports.run = async () => {
     mark('history')
     await waitFor('done')
     if (Number(process.env.GITFLOW_MEMORY)) {
-      const heap = []
-      for (let i = 0; i <= 10; i++) {
+      const cycles = Number(process.env.GITFLOW_CYCLES)
+      const heap = [],
+        rss = []
+      for (let i = 0; i <= cycles; i++) {
         await v.commands.executeCommand('workbench.action.closeActiveEditor')
         await new Promise((res) => setTimeout(res, 350))
-        heap.push(process.memoryUsage().heapUsed)
-        if (i === 10) break
+        const tabs = v.window.tabGroups.all.flatMap((group) => group.tabs)
+        assert.ok(!tabs.some((tab) => tab.label === 'Git Flow'), 'Git Flow tab was retained after close')
+        const sample = process.memoryUsage()
+        heap.push(sample.heapUsed)
+        rss.push(sample.rss)
+        if (i === cycles) break
         mark('opening' + i, String(Date.now()))
         await v.commands.executeCommand('gitflow.open')
         await waitFor('view' + i)
       }
+      mark('rss', JSON.stringify(rss))
       mark('heap', JSON.stringify(heap))
     }
     mark('pass')
