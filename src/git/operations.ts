@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto'
-import {mkdtemp,realpath,rmdir,stat} from 'node:fs/promises'
+import {mkdtemp,realpath,rmdir,stat,open,unlink,readFile} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
 import {tmpdir} from 'node:os'
 import {Git,GitError} from './cli'
@@ -8,7 +8,7 @@ import {items,linearOrder,type Item} from './review'
 import type {Action,Plan} from '../protocol'
 
 export interface Backup {
- ref:string;before:string;after?:string;branch:string;action:Action;phase:'pending'|'done'|'aborted'|'failed'|'restored'
+ ref:string;before:string;order:string[];after?:string;branch:string;action:Action;phase:'pending'|'done'|'aborted'|'failed'|'restored'
 }
 export interface Ledger {
  read():Backup[]
@@ -30,7 +30,17 @@ async function exclusive<T>(g:Git,run:()=>Promise<T>){
  const common=await realpath(resolve(g.cwd,await g.line(['rev-parse','--git-common-dir'])))
  if(locks.has(common))throw Error(g.t('A write is already in progress.','已有写操作进行中。'))
  locks.add(common)
- try{return await run()}finally{locks.delete(common)}
+ try{
+ const path=join(common,'gitflow-write.lock')
+ const file=await open(path,'wx').catch((e:NodeJS.ErrnoException)=>{
+  if(e.code==='EEXIST')throw Error(g.t('Repository locked. Check other windows and gitflow-write.lock.','仓库正在使用中，请检查其他窗口和 gitflow-write.lock。'))
+  throw e
+ })
+ try{
+  await file.writeFile(String(process.pid))
+  return await run()
+ }finally{await file.close();await unlink(path)}
+ }finally{locks.delete(common)}
 }
 async function clean(g:Git){
  if((await markers(g)).size)throw Error(g.t('Finish the active Git operation first.','请先完成正在进行的 Git 操作。'))
@@ -80,7 +90,7 @@ async function prepare(g:Git,action:Action,ids:string[],signal?:AbortSignal){
   await localOnly(g,m.branch,chain[0])
  }else{
   const wanted=new Set(ids)
-  const args=['log','--topo-order','--format=%H','-z',...action==='revert'?[m.head]:[...ids,'^'+m.head],'--']
+  const args=['log','--topo-order','--format=%H','-z',...action==='revert'?[m.head]:[...ids.slice().sort(),'^'+m.head],'--']
   for await(const [id] of g.records(args,1,signal)){
    if(wanted.delete(id))order.push(id)
    if(!wanted.size)break
@@ -149,12 +159,14 @@ export class Operations {
   return exclusive(g,async()=>{
    const check=await prepare(g,plan.action,plan.order)
    if(check.head!==plan.head||check.branch!==plan.branch||check.order.join()!==plan.order.join()||check.replay.join()!==plan.replay.join())throw Error(g.t('HEAD or selected range changed. Review again.','HEAD 或所选范围已变化，请重新预览。'))
-   const b:Backup={ref:plan.backup,before:plan.head,branch:plan.branch,action:plan.action,phase:'pending'}
+   const b:Backup={ref:plan.backup,order:plan.order,before:plan.head,branch:plan.branch,action:plan.action,phase:'pending'}
    await g.run(['update-ref',b.ref,b.before,'0'.repeat(b.before.length)],write)
    await this.save(b)
    try{
     if(plan.action==='squash')b.after=await squash(g,plan,message)
     else{
+     await clean(g)
+     if(await g.line(['rev-parse','HEAD'])!==b.before||await g.line(['symbolic-ref','--short','HEAD'])!==b.branch)throw Error(g.t('Branch changed before execution.','执行前分支已改变。'))
      await g.run([plan.action,...plan.action==='revert'?['--no-edit']:[],...plan.order],write)
      b.after=await g.line(['rev-parse','HEAD'])
     }
@@ -171,7 +183,21 @@ export class Operations {
  async pending(b:Backup){
   if(b.action==='squash'||b.phase!=='pending')return false
   const state=await markers(this.git)
-  return state.has(b.action==='revert'?'REVERT_HEAD':'CHERRY_PICK_HEAD')||state.has('sequencer')
+  const marker=b.action==='revert'?'REVERT_HEAD':'CHERRY_PICK_HEAD'
+  if(state.has('sequencer')){
+   const dir=await this.git.line(['rev-parse','--absolute-git-dir'])
+   const head=await readFile(join(dir,'sequencer','head'),'utf8').catch(()=>'')
+   if(head.trim()!==b.before)return false
+   const todo=await readFile(join(dir,'sequencer','todo'),'utf8').catch(()=>'')
+   const expected=b.action==='revert'?'revert':'pick'
+   const commands=todo.split('\n').filter(l=>l&&!l.startsWith('#'))
+   if(!commands.length||commands.some(l=>{
+    const [cmd,sha]=l.split(' ')
+    return cmd!==expected||!sha||!b.order.some(id=>id.startsWith(sha))
+   }))return false
+  }
+  if(state.has(marker))return b.order.includes(await this.git.line(['rev-parse','--verify',marker]))
+  return state.has('sequencer')
  }
  async recover(ref:string,mode:'continue'|'abort'|'restore'){
   const g=this.git
@@ -186,6 +212,8 @@ export class Operations {
     await clean(g);await collisions(g,[],b.before)
     await g.run(['update-ref','refs/gitflow/results/'+ref.split('/').pop(),head,'0'.repeat(head.length)],write)
     await g.run(['reset','--keep',b.before],write)
+    if(await g.line(['rev-parse','HEAD'])!==b.before)throw Error('Restore verification failed')
+    await clean(g)
     b.phase='restored'
    }else{
     if(!await this.pending(b)||!await ancestor(g,b.before,head))throw Error(g.t('No matching operation in progress.','未检测到对应的操作。'))

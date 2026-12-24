@@ -69,3 +69,20 @@ test('reject arbitrary operations, malformed revisions, stale responses',()=>{
  assert.deepEqual(results,['3'])
  rpc.close()
 })
+
+test('large patches, whitespace-only edits, submodule explanation and on-demand patch',async t=>{
+ const g=await fixture();t.after(()=>g.close())
+ const root=await g.add('root','a','x = 1')
+ const ws=await g.add('spaces','a','x  =  1')
+ const f=(await review(g,[ws])).files[0]
+ assert.equal((await diff(g,f,true,false)).text,'')
+ const big=await g.add('many lines','large.txt','row\n'.repeat(6100))
+ const large=(await review(g,[big])).files[0]
+ assert.equal((await diff(g,large,false,false)).status,'large')
+ assert.match((await diff(g,large,false,true)).text,/\+row/)
+ await g.exec('update-index','--add','--cacheinfo','160000,'+root+',lib')
+ await g.exec('commit','-qm','submodule')
+ const link=(await review(g,[await g.exec('rev-parse','HEAD')])).files[0]
+ assert.equal((await diff(g,link,false,false)).status,'submodule')
+ assert.match((await diff(g,link,false,true)).text,/Subproject commit/)
+})

@@ -16,7 +16,7 @@ export const request=z.discriminatedUnion('op',[
  z.object({op:z.literal('init')}),
  z.object({op:z.literal('meta')}),
  z.object({op:z.literal('authors')}),
- z.object({op:z.literal('log'),query:z.string().max(8192),scope:z.string().max(8192),first:z.boolean(),skip:num}),
+ z.object({op:z.literal('log'),query:z.string().max(8192),scope:z.string().max(8192),first:z.boolean(),skip:num,seek:oid.optional(),limit:num.optional()}),
  z.object({op:z.literal('review'),ids,parent:num}),
  z.object({op:z.literal('diff'),file:change,ignore:z.boolean(),large:z.boolean()}),
  z.object({op:z.literal('editor'),file:change}),

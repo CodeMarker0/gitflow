@@ -16,7 +16,7 @@ export class Graph {
     return
   }
   const lanes=previous.slice()
-  const lane=incoming>=0?incoming:this.pins.has(c.id)?0:lanes.length
+  const lane=incoming>=0?incoming:lanes.length
   const node=incoming>=0?lanes[lane]:{id:c.id,color:this.nextColor++}
   if(incoming>=0)lanes.splice(lane,1)
   const edges:Edge[]=[]
@@ -28,6 +28,13 @@ export class Graph {
      lanes.splice(Math.min(lane+i,lanes.length),0,{id,color:i===0?node.color:this.nextColor++})
     }
   })
+  // Continue the leftmost first-parent line when two lanes meet.
+  const trunk=lanes.findIndex(l=>l.id===parents[0])
+  if(trunk>=0&&(lane<trunk||this.pins.has(c.id))){
+   const [line]=lanes.splice(trunk,1)
+   if(lane<trunk)line.color=node.color
+   lanes.splice(this.pins.has(c.id)?0:lane,0,line)
+  }
   previous.forEach((l,i)=>{if(i!==incoming)edges.push({from:i,to:lanes.indexOf(l),color:l.color})})
   parents.forEach((id,i)=>{
    const to=lanes.findIndex(l=>l.id===id)

@@ -71,7 +71,7 @@ const bridge:Bridge={
  case 'log':{
  const terms=parse(req.query)
  const rows=commits.filter(c=>terms.every(term=>term.key==='text'?c.title.toLowerCase().includes(term.value.toLowerCase()):term.key==='author'?c.author.includes(term.value):true))
- return emit({type:'rows',rows:req.query?rows:rows.slice(req.skip,req.skip+300),more:!req.query&&req.skip+300<rows.length,done:true})
+ return emit({type:'rows',rows:req.query?rows:rows.slice(req.skip,req.skip+(req.limit??300)),more:!req.query&&req.skip+(req.limit??300)<rows.length,done:true})
  }
  case 'authors':return emit({type:'authors',names:[...new Set(commits.map(c=>c.author))]})
  case 'review':{

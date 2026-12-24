@@ -25,6 +25,19 @@ exports.run=async()=>{
   await v.commands.executeCommand('gitflow.history',uri)
   mark('history')
   await waitFor('done')
+  if(Number(process.env.GITFLOW_MEMORY)){
+   const heap=[]
+   for(let i=0;i<=10;i++){
+    await v.commands.executeCommand('workbench.action.closeActiveEditor')
+    await new Promise(res=>setTimeout(res,350))
+    heap.push(process.memoryUsage().heapUsed)
+    if(i===10)break
+    mark('opening'+i,String(Date.now()))
+    await v.commands.executeCommand('gitflow.open')
+    await waitFor('view'+i)
+   }
+   mark('heap',JSON.stringify(heap))
+  }
   mark('pass')
  }catch(e){mark('failed',String(e.stack));throw e}
 }

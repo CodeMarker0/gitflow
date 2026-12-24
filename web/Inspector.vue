@@ -8,6 +8,15 @@ const emit=defineEmits<{pick:[f:Change];editor:[f:Change];copy:[s:string];parent
 const prefs=computed(()=>p.prefs)
 const root=ref<HTMLElement>(),viewer=ref<HTMLElement>(),width=ref(1200)
 const lines=computed(()=>parseDiff(p.patch?.text??''))
+const code=computed(()=>{
+ const show=!!p.file&&/\.(m?[jt]sx?|go|py|rs|java|c|cpp|css|cs|h|json|vue)$/i.test(p.file.path)&&lines.value.length<3000
+ return lines.value.map(l=>{
+  if(!show||!l.sign||l.text.length>2000)return {...l,parts:undefined}
+  const re=/(\/\/.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:break|case|class|const|continue|default|defer|else|export|for|func|function|go|if|import|interface|let|new|nil|null|package|range|return|switch|throw|true|false|type|var|void|while|async|await|int|string|bool|error)\b|\b\d+(?:\.\d+)?\b)/g
+  const parts=l.text.split(re).map((s,n)=>({s,kind:n%2===0?'':s.startsWith('//')?'comment':/^["']/.test(s)?'string':/^\d/.test(s)?'number':'keyword'}))
+  return {...l,parts}
+ })
+})
 const index=computed(()=>p.data?.files.findIndex(f=>f.path===p.file?.path&&f.tip===p.file.tip)??-1)
 const grouped=computed(()=>{
  const files=p.data?.files??[]
@@ -37,7 +46,7 @@ watch(()=>p.patch,async()=>{
 })
 watch(index,()=>nextTick(()=>root.value?.querySelector('.file.active')?.scrollIntoView({block:'nearest'})))
 const fileCount=computed(()=>new Set(p.data?.files.map(f=>f.path)).size)
-const summary=computed(()=>p.commit?.title??(p.data?.linear?t('Net changes','净变更'):t('Changes by commit','逐提交变更'))+' · '+fileCount.value+t(' files',' 个文件'))
+const summary=computed(()=>p.commit?.title??(p.data?.linear?t('Net changes','净变更'):t('Changes by commit','逐提交变更'))+' · '+fileCount.value+t(fileCount.value===1?' file':' files',' 个文件'))
 </script>
 <template>
 <section ref="root" class="inspector">
@@ -75,7 +84,7 @@ const summary=computed(()=>p.commit?.title??(p.data?.linear?t('Net changes','净
  <Split v-if="!collapsed" v-model="prefs.listWidth" :min="170" :max="Math.floor(width*.48)" :reset="260" :label="t('File list width','文件列表宽度')"/>
  <div v-if="file" class="diff-pane">
  <div class="subhead bar">
- <select v-if="collapsed" class="fill" :aria-label="t('Changed files','变更文件')" :value="index" @change="select(+($event.target as HTMLSelectElement).value)">
+ <select v-if="collapsed" :title="name(file)" class="fill" :aria-label="t('Changed files','变更文件')" :value="index" @change="select(+($event.target as HTMLSelectElement).value)">
  <option v-for="(f,i) in data.files" :key="i" :value="i">{{f.status}} · {{name(f)}} {{f.add>=0?'+'+f.add+' −'+f.del:''}}</option>
  </select>
  <template v-else><Icon name="file-code"/><span class="ellipsis fill" :title="name(file)">{{name(file)}}</span></template>
@@ -88,7 +97,7 @@ const summary=computed(()=>p.commit?.title??(p.data?.linear?t('Net changes','净
  <div v-else-if="patch&&!patch.text" class="empty">{{t('No visible differences','无可见差异')}}</div>
  <div v-else ref="viewer" class="viewer mono" tabindex="0" :aria-label="t('Unified diff','统一差异')">
  <div class="diff-code">
- <div v-for="l in lines" :key="l.i" class="line" :class="[l.kind,{'target-line':line&&line===l.right}]"><span class="ln">{{l.left||''}}</span><span class="ln">{{l.right||''}}</span><span class="sign">{{l.sign}}</span><span>{{l.text}}</span></div>
+ <div v-for="l in code" :key="l.i" class="line" :class="[l.kind,{'target-line':line&&line===l.right}]"><span class="ln">{{l.left||''}}</span><span class="ln">{{l.right||''}}</span><span class="sign">{{l.sign}}</span><span v-if="l.parts"><span v-for="(part,n) in l.parts" :key="n" :class="part.kind">{{part.s}}</span></span><span v-else>{{l.text}}</span></div>
  </div></div>
  </div>
  </div>

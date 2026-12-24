@@ -1,6 +1,7 @@
 import * as v from 'vscode'
 import {randomBytes,createHash} from 'node:crypto'
 import {basename,relative,sep,resolve} from 'node:path'
+import {pathName} from './protocol'
 import {Git} from './git/cli'
 import {Operations,type Backup} from './git/operations'
 import {metadata,history,authors} from './git/history'
@@ -181,7 +182,11 @@ export function activate(context:v.ExtensionContext){
   const answer=await v.window.showQuickPick(choices.map(mode=>({mode,label:labels[mode]})),{title:pick.label})
   if(!answer)return
   if(answer.mode==='conflicts'){
-   await v.commands.executeCommand('workbench.view.scm')
+   const conflicts=(await g.run(['diff','--name-only','--diff-filter=U','-z','--'])).split('\0').filter(p=>pathName.safeParse(p).success)
+   if(conflicts.length){
+    const path=await v.window.showQuickPick(conflicts,{title:labels.conflicts})
+    if(path)await v.window.showTextDocument(v.Uri.joinPath(v.Uri.file(g.cwd),...path.split('/')),{preview:true})
+   }else await v.commands.executeCommand('workbench.view.scm')
    return
   }
   const label=answer.label
@@ -198,6 +203,12 @@ export function activate(context:v.ExtensionContext){
  })
 
  let pending:AbortController|undefined,timer:NodeJS.Timeout|undefined,last:v.TextEditor|undefined
+ let hoverInfo:{uri:string;line:number;hover:v.MarkdownString}|undefined
+ subscriptions.push(v.languages.registerHoverProvider({scheme:'file'},{
+  provideHover(doc,pos){
+   if(hoverInfo&&hoverInfo.uri===doc.uri.toString()&&hoverInfo.line===pos.line)return new v.Hover(hoverInfo.hover)
+  }
+ }))
  const decoration=v.window.createTextEditorDecorationType({after:{color:new v.ThemeColor('descriptionForeground'),margin:'0 0 0 3em',fontStyle:'italic'}})
  const active=()=>{
   const opt=v.workspace.getConfiguration('gitflow').get<string>('inlineBlame','auto')
@@ -223,7 +234,7 @@ export function activate(context:v.ExtensionContext){
   return {item,repo,ln}
  }
  function schedule(){
-  clearTimeout(timer);pending?.abort()
+  clearTimeout(timer);pending?.abort();hoverInfo=undefined
   if(last&&!last.document.isClosed)last.setDecorations(decoration,[])
   const ed=last=v.window.activeTextEditor
   if(!active()||!ed||ed.document.uri.scheme!=='file'||!v.workspace.isTrusted)return
@@ -236,8 +247,9 @@ export function activate(context:v.ExtensionContext){
     hover.appendText(item.author+' · '+item.title+'\n\n')
     hover.appendMarkdown('['+t('Show in commit graph','在提交图中查看此行')+'](command:gitflow.line)')
     hover.isTrusted={enabledCommands:['gitflow.line']}
+    hoverInfo={uri:ed.document.uri.toString(),line:ln-1,hover}
     const end=ed.document.lineAt(ln-1).range.end
-    ed.setDecorations(decoration,[{range:new v.Range(end,end),hoverMessage:hover,renderOptions:{after:{contentText:item.author+' · '+ago(item.date,zh)+' · '+item.title.slice(0,120)}}}])
+    ed.setDecorations(decoration,[{range:new v.Range(end,end),renderOptions:{after:{contentText:item.author+' · '+ago(item.date,zh)+' · '+item.title.slice(0,120)}}}])
    }catch{ /* Inline blame stays quiet for unmapped lines. */ }
   },350)
  }
@@ -258,7 +270,7 @@ export function activate(context:v.ExtensionContext){
   let head=r.state.HEAD?.commit
   watchers.set(r,r.state.onDidChange(()=>{
     if(head===r.state.HEAD?.commit)return
-    if(!head){head=r.state.HEAD?.commit;return}
+    if(!head&&!states.has(keyOf(r.rootUri.fsPath))){head=r.state.HEAD?.commit;return}
     head=r.state.HEAD?.commit;cache=undefined;schedule()
     clearTimeout(debounce);debounce=setTimeout(()=>send({type:'refresh'}),450)
   }))

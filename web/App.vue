@@ -10,6 +10,7 @@ const p=defineProps<{bridge:Bridge}>()
 const {root,repos,meta,table,width,height,small,detail,prefs,scope,input,query,find,syntax,showBack,terms,flat,hits,matches,rows,busy,searching,more,version,progress,selected,folded,parent,data,file,patch,current,error,reviewError,toast,line,inspecting,ids,names,call,choose,copy,close,open,loadAuthors,changeScope,fold,back,locate,step,mode,type,submit,refresh,page,select,inspect,preview,start,stop,notify}=useHistory(p.bridge)
 const mac=navigator.platform.includes("Mac")
 const bar=ref<HTMLInputElement>(),popup=ref<HTMLElement>(),menu=ref(''),dialog=ref(''),x=ref(0),y=ref(0),context=ref<Commit>()
+const editing=ref<number[]>([])
 const author=ref(''),path=ref(''),branch=ref(''),startDay=ref(''),endDay=ref(''),noMerge=ref(false),refFilter=ref('')
 const side=computed(()=>width.value>1500&&prefs.value.side&&inspecting.value)
 const nav=computed(()=>prefs.value.nav&&!small.value)
@@ -38,7 +39,14 @@ function show(name:string,e:MouseEvent,c?:Commit){
  const rect=(e.currentTarget as HTMLElement).getBoundingClientRect()
  x.value=c?e.clientX:rect.left;y.value=c?e.clientY:rect.bottom+4
  if(name==='filter'){
-  loadAuthors();author.value='';path.value='';branch.value=''
+  loadAuthors()
+  editing.value=[]
+  const field=(keys:string[])=>{
+   const index=terms.value.findIndex(a=>keys.includes(a.key))
+   if(index===-1)return ''
+   editing.value.push(index);return terms.value[index].value
+  }
+  author.value=field(['author','me']);path.value=field(['path']);branch.value=field(['branch'])
   startDay.value=terms.value.find(a=>a.key==='after')?.value??''
   endDay.value=terms.value.find(a=>a.key==='before')?.value??''
   noMerge.value=terms.value.some(a=>a.key==='exclude')
@@ -52,7 +60,7 @@ function show(name:string,e:MouseEvent,c?:Commit){
  })
 }
 function apply(){
- const q=terms.value.filter(a=>!['after','before','exclude'].includes(a.key)).map(serialize)
+ const q=terms.value.filter((a,i)=>!editing.value.includes(i)&&!['after','before','exclude'].includes(a.key)).map(serialize)
  if(author.value.trim())q.push(author.value==='@me'?'@me':'author:'+quote(author.value.trim()))
  if(path.value)q.push('path:'+quote(path.value))
  if(branch.value)q.push('branch:'+quote(branch.value))
@@ -63,6 +71,7 @@ function apply(){
 }
 function scopeTo(s:string){hide();changeScope(s)}
 function keyboard(e:KeyboardEvent){
+ if(e.key==='Escape'&&e.target instanceof HTMLInputElement&&menu.value==='filter'){hide();e.preventDefault();return}
  if(e.key==='Escape'){
   if(dialog.value)dismiss()
   else if(menu.value)hide()
@@ -132,7 +141,7 @@ onUnmounted(()=>{stop();window.removeEventListener('resize',resize);window.remov
  <div class="chips fill">
  <button v-for="(term,i) in terms" :key="i" class="chip" :title="serialize(term)" @click="submit(terms.filter((_,j)=>j!==i).map(serialize).join(' '))"><span class="ellipsis">{{serialize(term)}}</span><Icon name="close"/></button>
  </div>
- <span role="status">{{searching?t('Found ','已找到 '):''}}{{hits.length}}{{searching?t(' · searching…',' 条，仍在搜索…'):t(' results',' 条结果')}}</span>
+ <span role="status">{{searching?t('Found ','已找到 '):''}}{{hits.length}}{{searching?t(' · searching…',' 条，仍在搜索…'):t(hits.length===1?' result':' results',' 条结果')}}</span>
  <template v-if="find"><button class="icon" :title="t('Previous match','上一项')" @click="step(-1)"><Icon name="arrow-up"/></button><button class="icon" :title="t('Next match','下一项')" @click="step(1)"><Icon name="arrow-down"/></button></template>
  <button class="link" @click="submit('')">{{t('Clear all','清除全部')}}</button>
 </div>
@@ -173,7 +182,7 @@ onUnmounted(()=>{stop();window.removeEventListener('resize',resize);window.remov
   </div>
  </History>
  <div v-if="ids.length>1" class="multi bar">
- <span>{{ids.length}}{{t(' selected',' 条已选')}}<span v-if="data"> · {{count}}{{t(' files',' 个文件')}}</span></span>
+ <span>{{ids.length}}{{t(' selected',' 条已选')}}<span v-if="data"> · {{count}}{{t(count===1?' file':' files',' 个文件')}}</span></span>
  <button class="icon" :title="t('Copy SHAs','复制 SHA 列表')" @click="copy(ids.join('\n'))"><Icon name="copy"/></button>
  <button class="icon" :disabled="!data" :title="t('Copy messages','复制提交信息')" @click="copy(data!.messages.join('\n\n'))"><Icon name="comment"/></button>
  <button class="icon" :title="t('Export patch','导出补丁')" @click="call({op:'patch',ids})"><Icon name="export"/></button>
@@ -235,16 +244,17 @@ onUnmounted(()=>{stop();window.removeEventListener('resize',resize);window.remov
  </template>
  <template v-else-if="problem"><p class="error">{{problem}}</p><button class="link" @click="manage">{{t('Recovery & backups','恢复与备份')}}</button></template>
  <template v-else-if="plan">
- <div class="bar plan-target"><Icon name="git-branch"/><strong>{{plan.branch}}</strong><span class="muted mono">HEAD {{short(plan.head)}}</span><span class="fill"/>{{count}}{{t(' files',' 个文件')}}</div>
+ <div class="bar plan-target"><Icon name="git-branch"/><strong>{{plan.branch}}</strong><span class="muted mono">HEAD {{short(plan.head)}}</span><span class="fill"/>{{count}}{{t(count===1?' file':' files',' 个文件')}}</div>
+ <div class="changes bar"><span class="green">+{{data?.files.reduce((a,f)=>a+Math.max(0,f.add),0)}}</span><span class="red">−{{data?.files.reduce((a,f)=>a+Math.max(0,f.del),0)}}</span><span class="ellipsis muted" :title="data?.files.map(f=>f.path).join('\n')">{{data?.files.map(f=>f.path.split('/').at(-1)).join(' · ')}}</span></div>
  <div class="caption">{{t('Execution order','执行顺序')}} · {{plan.order.length}}</div>
  <div v-for="id in plan.order" :key="id" class="plan-row bar"><span class="mono">{{short(id)}}</span><span class="ellipsis">{{data?.messages[data.order.indexOf(id)]?.split('\n')[0]}}</span></div>
  <template v-if="action==='squash'">
  <div v-if="plan.replay.length">{{t('Replay descendants','重放后续提交')}} · {{plan.replay.map(short).join(' → ')}}</div>
- <label>{{t('New commit message','新提交信息')}}<textarea v-model="message" rows="3"/></label>
+ <label>{{t('New commit message','新提交信息')}}<textarea v-model="message" rows="3" maxlength="100000"/></label>
  </template>
- <p class="risk"><Icon name="warning"/>{{action==='squash'?t('Rewrites local history. Commit IDs will change.','将改写本地历史，所选及后续提交的 SHA 会变化。'):t('Conflicts may pause the operation. Resolve or abort from Recovery.','冲突会暂停操作，可从恢复菜单继续或中止。')}}</p>
+ <p v-if="action==='squash'&&message.length>100000" class="error">{{t('Shorten the message to 100,000 characters.','请将提交信息缩短至 10 万个字符以内。')}}</p><p class="risk"><Icon name="warning"/>{{action==='squash'?t('Rewrites local history. Commit IDs will change.','将改写本地历史，所选及后续提交的 SHA 会变化。'):t('Conflicts may pause the operation. Resolve or abort from Recovery.','冲突会暂停操作，可从恢复菜单继续或中止。')}}</p>
  <div class="muted">{{t('Restore from More → Recovery & backups','可从更多 → 恢复与备份还原')}}<br><span class="mono">{{plan.backup}}</span></div>
- <div class="actions bar"><button :disabled="writing" @click="dismiss">{{t('Cancel','取消')}}</button><button class="primary" :disabled="writing||action==='squash'&&!message.trim()" @click="run">{{writing?t('Working…','处理中…'):t('Confirm ','确认 ')+actionName(action)}}</button></div>
+ <div class="actions bar"><button :disabled="writing" @click="dismiss">{{t('Cancel','取消')}}</button><button class="primary" :disabled="writing||action==='squash'&&(!message.trim()||message.length>100000)" @click="run">{{writing?t('Working…','处理中…'):t('Confirm ','确认 ')+actionName(action)}}</button></div>
  </template>
  <p v-else>{{t('Checking repository and selection…','正在检查仓库与选择范围…')}}</p>
  </div>

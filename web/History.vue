@@ -7,7 +7,7 @@ const p=defineProps<{rows:Row[];version:number;prefs:Prefs;meta:Meta;flat:boolea
 const emit=defineEmits<{select:[index:number,shift:boolean,toggle:boolean,open?:boolean];more:[];copy:[s:string];locate:[id:string];fold:[id:string];menu:[e:MouseEvent,c:Commit];escape:[];pick:[s:string]}>()
 const prefs=computed(()=>p.prefs)
 const scroller=ref<HTMLElement>(),canvas=ref<HTMLCanvasElement>()
-const height=ref(0),scroll=ref(0),width=ref(0),hover=ref(-1)
+const height=ref(0),scroll=ref(0),hover=ref(-1)
 const size=computed(()=>p.prefs.row)
 const first=computed(()=>Math.max(0,Math.floor(scroll.value/size.value)-5))
 const end=computed(()=>{void p.version; return Math.min(p.rows.length,Math.ceil((scroll.value+height.value)/size.value)+5)})
@@ -27,8 +27,16 @@ const labels=computed(()=>{
 const graphWidth=computed(()=>p.flat?0:p.small?58:p.compact?80:p.prefs.graph)
 const cols=computed(()=>[graphWidth.value+'px','minmax(0,1fr)',p.prefs.showAuthor&&!p.small?(p.compact?112:p.prefs.author)+'px':'0px',p.prefs.showDate?(p.compact?76:p.prefs.date)+'px':'0px',p.prefs.showSha&&!p.compact?p.prefs.sha+'px':'0px'].join(' '))
 const author=computed(()=>p.prefs.showAuthor&&!p.small),date=computed(()=>p.prefs.showDate),sha=computed(()=>p.prefs.showSha&&!p.compact)
-const selectedIndex=computed(()=>{void p.version;const id=[...p.selected].at(-1);return p.rows.findIndex(r=>r.commit.id===id)})
-const x=(lane:number)=>16+lane*14
+const selectedIndex=computed(()=>{void p.version;const id=[...p.selected].at(-1);return id?p.rows.findIndex(r=>r.commit.id===id):-1})
+const pitch=computed(()=>{
+ let max=1
+ for(const {node} of visible.value)if(node){
+  max=Math.max(max,node.lane)
+  for(const e of node.edges)max=Math.max(max,e.from,e.to)
+ }
+ return Math.min(14,(graphWidth.value-25)/max)
+})
+const x=(lane:number)=>16+lane*pitch.value
 let frame=0
 function paint(){
  frame=0
@@ -73,14 +81,14 @@ function draw(){if(!frame)frame=requestAnimationFrame(paint)}
 function move(e:MouseEvent){
  const bounds=canvas.value!.getBoundingClientRect()
  const i=Math.floor((e.clientY-bounds.top+scroll.value)/size.value)
- const lane=Math.round((e.clientX-bounds.left-16)/14)
+ const lane=Math.round((e.clientX-bounds.left-16)/pitch.value)
  const node=p.rows[i]?.node
  hover.value=node?.lane===lane?node.color:node?.edges.find(edge=>edge.from===lane)?.color??-1
 }
 function scrollChanged(){
  const el=scroller.value!
  scroll.value=el.scrollTop
- if(p.more&&!p.busy&&el.scrollHeight-el.scrollTop-el.clientHeight<400)emit('more')
+ if(!p.flat&&p.more&&!p.busy&&el.scrollHeight-el.scrollTop-el.clientHeight<400)emit('more')
  draw()
 }
 function go(i:number,focus=false){
@@ -103,7 +111,7 @@ function key(e:KeyboardEvent){
 }
 let resize:ResizeObserver,theme:MutationObserver
 onMounted(()=>{
- resize=new ResizeObserver(()=>{const el=scroller.value!;height.value=el.clientHeight;width.value=el.clientWidth;draw()})
+ resize=new ResizeObserver(()=>{const el=scroller.value!;height.value=el.clientHeight;draw()})
  resize.observe(scroller.value!)
  theme=new MutationObserver(draw);theme.observe(document.body,{attributes:true});theme.observe(document.documentElement,{attributes:true})
  window.addEventListener('resize',draw)
@@ -118,20 +126,20 @@ function when(c:Commit){return p.compact?new Date(c.date).toLocaleDateString(zh.
  <div class="grid head">
   <span v-if="!flat" class="graphcol">{{t('Graph','提交图')}}<Split v-if="!compact" v-model="prefs.graph" :min="72" :max="260" :reset="104" :label="t('Graph width','图宽')"/></span>
   <span class="subject">{{t('Commit message','提交信息')}}</span>
-  <span v-if="author" class="author">{{t('Author','作者')}}<Split v-if="!compact" v-model="prefs.author" :min="86" :max="240" :reset="140" :label="t('Author width','作者列宽')"/></span>
-  <span v-if="date" class="date">{{t('Date','时间')}}<Split v-if="!compact" v-model="prefs.date" :min="80" :max="190" :reset="108" :label="t('Date width','时间列宽')"/></span>
-  <span v-if="sha" class="sha">SHA</span>
+  <span v-if="author" class="author">{{t('Author','作者')}}<Split v-if="!compact" v-model="prefs.author" :size="-1" :min="86" :max="240" :reset="140" :label="t('Author width','作者列宽')"/></span>
+  <span v-if="date" class="date">{{t('Date','时间')}}<Split v-if="!compact" v-model="prefs.date" :size="-1" :min="80" :max="190" :reset="108" :label="t('Date width','时间列宽')"/></span>
+  <span v-if="sha" class="sha">SHA<Split v-model="prefs.sha" :size="-1" :min="84" :max="150" :reset="96" :label="t('SHA width','SHA 列宽')"/></span>
  </div>
  <div class="stage">
  <div ref="scroller" class="scroll" role="listbox" aria-multiselectable="true" :aria-label="t('History','历史')" tabindex="0" :aria-activedescendant="selectedIndex>=0?'row'+selectedIndex:undefined" @scroll.passive="scrollChanged" @keydown.self="key" @mousemove="!flat&&move($event)" @mouseleave="hover=-1">
  <div :style="{height:rows.length*size+'px'}">
  <div :style="{transform:'translateY('+first*size+'px)'}">
  <div v-for="({commit:c},i) in visible" :key="c.id" :id="'row'+(i+first)" role="option" :aria-selected="selected.has(c.id)" :aria-label="[c.title,c.author,c.date,c.id,t('Parents','父提交'),...c.parents].join(' ')" class="grid commit" :class="{selected:selected.has(c.id),match:matches.has(c.id),lead:i+first===selectedIndex}"
- @click="scroller?.focus();emit('select',first+i,$event.shiftKey,$event.metaKey||$event.ctrlKey)" @dblclick="emit('select',first+i,false,false,true)" @contextmenu.prevent="emit('menu',$event,c)">
+ @click="scroller?.focus({preventScroll:true});emit('select',first+i,$event.shiftKey,$event.metaKey||$event.ctrlKey)" @dblclick="emit('select',first+i,false,false,true)" @contextmenu.prevent="emit('menu',$event,c)">
  <span class="subject">
   <button v-if="c.parents.length>1&&!flat" class="icon fold" :title="folded.has(c.id)?t('Expand merge','展开合并'):t('Fold merge','折叠合并')" @click.stop="emit('fold',c.id)"><Icon :name="folded.has(c.id)?'chevron-right':'chevron-down'"/></button>
   <template v-if="labels.has(c.id)">
-   <button v-for="r in labels.get(c.id)!.slice(0,small?1:2)" :key="r.kind+r.name" class="ref" :class="[r.kind,{current:r.kind==='heads'&&(r.name===meta.branch||r.name==='HEAD')}]" :title="refTitle(c.id)" @click.stop="emit('pick','refs/'+r.kind+'/'+r.name)"><Icon :name="r.kind==='tags'?'tag':r.kind==='remotes'?'cloud':'git-branch'"/><span>{{r.name}}</span></button>
+   <button v-for="r in labels.get(c.id)!.slice(0,small?1:2)" :key="r.kind+r.name" class="ref" :class="[r.kind,{current:r.kind==='heads'&&(r.name===meta.branch||r.name==='HEAD')}]"  :title="refTitle(c.id)" @click.stop="emit('pick',r.name==='HEAD'?'current':'refs/'+r.kind+'/'+r.name)"><Icon :name="r.kind==='tags'?'tag':r.kind==='remotes'?'cloud':'git-branch'"/><span>{{r.name}}</span></button>
    <span v-if="labels.get(c.id)!.length>(small?1:2)" class="count" :title="refTitle(c.id)">+{{labels.get(c.id)!.length-(small?1:2)}}</span>
   </template>
   <span class="ellipsis msg" :title="c.title">{{c.title||t('(empty message)','（空消息）')}}</span>

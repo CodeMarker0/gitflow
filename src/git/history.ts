@@ -46,6 +46,8 @@ export async function history(g:Git,m:Meta,req:Log,signal:AbortSignal,emit:(v:Ex
  const after=values('after').map(d=>+new Date(d+'T00:00:00')),before=values('before').map(d=>+new Date(d+'T00:00:00'))
  const revs=revisions(g,m,values('branch'),req.scope)
  const searching=terms.length>0
+ const pageSize=Math.max(300,req.limit??0)
+ const unlimited=searching||!!req.seek
  const exclude=values('exclude').length
  const args=['log','--no-show-signature','--no-notes','-z','--format=%H%x00%P%x00%an%x00%ae%x00%aI%x00%s'+(words.length?'%x00%B':''),...req.first?['--first-parent']:[],...paths.length?['--full-history']:[],...revs,'--',...paths]
  // A single tip has only one valid topological order up to the first merge.
@@ -55,15 +57,15 @@ export async function history(g:Git,m:Meta,req:Log,signal:AbortSignal,emit:(v:Ex
   const fields=words.length?7:6
   if(revs.length===1&&!paths.length&&skip===0){
    let fork=false
-   for await(const record of g.records([args[0],...searching?[]:['-n301'],...args.slice(1)],fields,signal)){
+   for await(const record of g.records([args[0],...unlimited?[]:['-n'+(pageSize+1)],...args.slice(1)],fields,signal)){
     if(!req.first&&record[1].includes(' ')){fork=true;break}
     yield record;skip++
    }
    if(!fork)return
   }
-  yield* g.records(['log','--topo-order','--skip='+skip,...searching?[]:['-n'+(301-(skip-req.skip))],...args.slice(1)],fields,signal)
+  yield* g.records(['log','--topo-order','--skip='+skip,...unlimited?[]:['-n'+(pageSize+1-(skip-req.skip))],...args.slice(1)],fields,signal)
  }
- let rows:Commit[]=[],more=false,initial=true
+ let rows:Commit[]=[],more=false,initial=true,seen=0,stopAt=req.seek?Infinity:pageSize
  if(revs.length&&(m.head||m.refs.length)){
   for await(const [id,parents,author,email,date,title,body] of ordered()){
    if(exclude&&parents.includes(' '))continue
@@ -71,9 +73,11 @@ export async function history(g:Git,m:Meta,req:Log,signal:AbortSignal,emit:(v:Ex
    if((me||authors.length)&&!(me&&email.toLowerCase()===m.me.toLowerCase())&&!authors.some(a=>(author+' <'+email+'>').toLowerCase().includes(a)))continue
    if(after.length&&Date.parse(date)<Math.min(...after)||before.length&&Date.parse(date)>=Math.max(...before))continue
    if(words.length){const msg=body.toLowerCase();if(!words.some(w=>msg.includes(w)))continue}
-   if(!searching&&rows.length===300){more=true;break}
+   if(!searching&&seen>=stopAt){more=true;break}
+   seen++
+   if(req.seek===id)stopAt=seen+120
    rows.push({id,parents:parents?parents.split(' '):[],author,email,date,title})
-   if(searching&&rows.length>=(initial?32:500)){emit({type:'rows',rows,done:false,more:false});rows=[];initial=false}
+   if((searching||req.seek)&&rows.length>=(initial&&searching?32:600)){emit({type:'rows',rows,done:false,more:false});rows=[];initial=false}
   }
  }
  emit({type:'rows',rows,more,done:true})

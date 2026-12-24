@@ -4,7 +4,7 @@ import {parse,quote} from '../src/query'
 import {Graph} from '../src/graph'
 import {client,t,zh,defaults,type Row} from './client'
 import type History from './History.vue'
-type View={top:number;ids:string[];path?:string;ln?:number}
+type View={top:number;ids:string[];path?:string;ln?:number;topId?:string;scope:string;first:boolean}
 export function useHistory(bridge:Bridge){
  const root=ref(''),repos=ref<Repo[]>([]),meta=shallowRef<Meta>(),table=ref<InstanceType<typeof History>>()
  const width=ref(innerWidth),height=ref(innerHeight)
@@ -37,7 +37,7 @@ export function useHistory(bridge:Bridge){
   if(r.type==='error'){if(!meta.value){error.value=r.message;busy.value=false}else say(r.message)}
   if(r.type==='init'){
    zh.value=r.zh;repos.value=r.repos
-   if(!r.repos.length){root.value='';meta.value=undefined;error.value='';busy.value=false;return}
+   if(!r.repos.length){rpc.reset();clearReview();root.value='';meta.value=undefined;error.value='';busy.value=false;return}
    if(!r.target&&repos.value.some(repo=>repo.key===root.value))return
    choose(r.target?.repo??r.repos[0].key,r.target)
   }
@@ -81,13 +81,14 @@ export function useHistory(bridge:Bridge){
    if(next.has(c.id)&&next.size>1)next.delete(c.id);else next.add(c.id)
    anchor=index
   }
+  if(next.size>500){say(t('Select up to 500 commits','最多选择 500 条提交'));return}
   selected.value=next;current.value=next.size===1?rows.value.find(r=>next.has(r.commit.id))?.commit:undefined
   parent.value=0
   if(small.value&&!shift&&!toggle)detail.value=true
   if(open||next.size>1)prefs.value.inspect=true
   inspect()
  }
- function snapshot():View{return {top:table.value?.top()??0,ids:ids.value,path:file.value?.path,ln:line.value}}
+ function snapshot():View{const top=table.value?.top()??0;return {top,scope:scope.value,first:prefs.value.first,topId:rows.value[Math.floor(top/prefs.value.row)]?.commit.id,ids:ids.value,path:file.value?.path,ln:line.value}}
  function restore(view?:View,prefer?:string){
   const all=rows.value
   const wanted=new Set(view?.ids??[])
@@ -96,7 +97,7 @@ export function useHistory(bridge:Bridge){
   anchor=i;current.value=selectedRows.length>1?undefined:all[i]?.commit
   selected.value=new Set((selectedRows.length?selectedRows:all.slice(i,i+1)).map(r=>r.commit.id))
   parent.value=0;inspect(target?.path??view?.path,target?.line??view?.ln)
-  nextTick(()=>{if(view)table.value?.restore(view.top);else{table.value?.restore(0);if(prefer)table.value?.go(i)}})
+  nextTick(()=>{if(view){const n=all.findIndex(r=>r.commit.id===view.topId);table.value?.restore(n<0?view.top:n*prefs.value.row+view.top%prefs.value.row)}else{table.value?.restore(0);if(prefer)table.value?.go(i)}})
  }
  function initGraph(){
   const refs=meta.value!.refs
@@ -123,15 +124,19 @@ export function useHistory(bridge:Bridge){
  function page(view?:View,until?:string,reset=false){
   if(!meta.value)return
   busy.value=true
+  let rebuilding=reset
   const count=reset?0:loaded.length
-  call({op:'log',query:'',scope:scope.value,first:prefs.value.first,skip:count},r=>{
-   busy.value=false
+  call({op:'log',query:'',scope:scope.value,first:prefs.value.first,skip:count,seek:until,limit:reset&&view?requested:300},r=>{
+   busy.value=r.type==='rows'&&!r.done
    if(r.type==='error'){error.value=r.message;return}
    if(r.type!=='rows')return
-   if(reset){loaded=[];initGraph()}
+   if(rebuilding){loaded=[];initGraph();rebuilding=false}
    loaded.push(...r.rows);append(r.rows);more.value=r.more
+   if(!r.done)return
    if(until){jump(until);return}
-   if(view&&more.value&&loaded.length<requested){page(view);return}
+   if(reset&&!view&&!flat.value&&scope.value==='all'&&meta.value?.head&&more.value&&!list.value.some(r=>r.commit.id===meta.value!.head)){
+    page(undefined,meta.value.head);return
+   }
    if(!flat.value&&(reset||view))restore(view,meta.value?.head)
   })
  }
@@ -184,6 +189,7 @@ export function useHistory(bridge:Bridge){
   clearTimeout(timer);rpc.cancel('search');searching.value=false;syntax.value=''
   input.value=s;showBack.value=false
   const text=s.trim()
+  if(text.length>8192){syntax.value=t('Query exceeds 8192 characters','搜索条件超过 8192 个字符');return}
   if(!text){
    const was=!!query.value
    query.value='';hits.value=[];matches.value=new Set();version.value++
@@ -202,7 +208,8 @@ export function useHistory(bridge:Bridge){
  }
  function step(dir:number){
   if(!hits.value.length)return
-  findIndex=(findIndex+dir+hits.value.length)%hits.value.length
+  if(folded.value.size){folded.value.clear();rebuild()}
+  findIndex=findIndex<0&&dir<0?hits.value.length-1:(findIndex+dir+hits.value.length)%hits.value.length
   jump(hits.value[findIndex].commit.id)
  }
  function locate(id:string){
@@ -211,7 +218,16 @@ export function useHistory(bridge:Bridge){
   if(scope.value!=='all'||prefs.value.first){scope.value='all';prefs.value.first=false;page(undefined,id,true)}
   else jump(id)
  }
- function back(){showBack.value=false;restore(results)}
+ function back(){
+  const v=results
+  showBack.value=false
+  if(v&&(scope.value!==v.scope||prefs.value.first!==v.first||busy.value)){
+   scope.value=v.scope;prefs.value.first=v.first
+   requested=previous?Math.ceil(previous.top/prefs.value.row)+300:300
+   page(previous,undefined,true)
+  }
+  restore(v)
+ }
  function fold(id:string){if(!folded.value.delete(id))folded.value.add(id);rebuild()}
  function changeScope(s:string){scope.value=s;requested=loaded.length;page(snapshot(),undefined,true);if(query.value)search(query.value)}
  function loadAuthors(){if(!names.value.length)call({op:'authors'},r=>{if(r.type==='authors')names.value=r.names;else notify(r)})}
