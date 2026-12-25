@@ -2,7 +2,7 @@
   "name": "gitflow-history-graph",
   "displayName": "Git Flow — History & Diff",
   "publisher": "codemarker0",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "%description%",
   "repository": {
     "type": "git",

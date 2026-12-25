@@ -50,6 +50,12 @@ const plan = z.object({
   message: z.string(),
   token: z.string(),
 })
+const summary = z.object({
+  titles: z.array(z.string()),
+  paths: z.array(z.string()),
+  add: z.number(),
+  del: z.number(),
+})
 const target = z.object({
   repo: z.string(),
   path: z.string().optional(),
@@ -98,7 +104,7 @@ export const response = z.discriminatedUnion('type', [
     text: z.string(),
     status: z.enum(['ok', 'large', 'binary', 'submodule']),
   }),
-  z.object({ type: z.literal('plan'), plan }),
+  z.object({ type: z.literal('plan'), plan, summary }),
   z.object({ type: z.literal('notice'), text: z.string(), refresh: z.boolean(), head: oid.optional() }),
   z.object({ type: z.literal('refresh') }),
   z.object({ type: z.literal('error'), message: z.string() }),
@@ -111,6 +117,7 @@ export type Repo = z.infer<typeof repo>
 export type Change = z.infer<typeof change>
 export type Review = z.infer<typeof review>
 export type Target = z.infer<typeof target>
+export type Summary = z.infer<typeof summary>
 export type Plan = z.infer<typeof plan>
 export type Action = z.infer<typeof action>
 export type Request = z.infer<typeof request>

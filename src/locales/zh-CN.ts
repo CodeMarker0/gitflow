@@ -1,4 +1,31 @@
 export default {
+  'Restore interrupted. Check git status before proceeding. Both commits are retained at {0}.':
+    '还原已中断。请先检查 git status 再继续，两次提交已保留在 {0}。',
+  'Cannot verify files marked assume-unchanged or skip-worktree. Use a full checkout before writing.':
+    '存在标记为 assume-unchanged 或 skip-worktree 的文件，无法核实本地修改。请在完整检出中操作。',
+  'Branch or HEAD changed. Review the repository again.': '分支或 HEAD 已变化，请重新核对仓库。',
+  'Move untracked files to safety before continuing or aborting.':
+    '请先将未跟踪的文件妥善保存到仓库外，再继续或中止。',
+  'Unstaged edits found. Save and stage only your conflict resolutions.':
+    '检测到未暂存的修改。请先妥善保存，并仅暂存已解决的冲突。',
+  'Conflict files have changed. Back up your edits before aborting manually in Git.':
+    '冲突文件已修改。请先备份解决结果，如需中止请在 Git 中手动操作。',
+  'A remote-tracking ref contains the result. Restore blocked.': '远端跟踪引用已包含操作结果，已阻止还原。',
+  'The saved result ref points to another commit. Restore blocked.':
+    '保存的结果引用指向其他提交，已阻止还原。',
+  'Save or move unsaved changes in this repository before writing.':
+    '请先保存或移走此仓库中尚未保存的编辑，再执行写入。',
+  'Abort the verified operation': '中止已核实的操作',
+  'Apply {0} to {1} ({2})?': '要在 {1}（{2}）上执行 {0} 吗？',
+  'Selected commits · {0}': '所选提交 · {0}',
+  'Choose a new patch file. Existing files and Git metadata are protected.':
+    '请选择新的补丁文件。已有文件和 Git 元数据受保护。',
+  'Source changes': '源提交变更',
+  'Target branch': '目标分支',
+  'Review the selection again. The repository or selection changed.': '仓库或选择已变化，请重新选择并预览。',
+  'Unverified operation. Inspect git status and the backup at {0}.':
+    '无法核实未完成的操作，请检查 git status 和备份 {0}。',
+  'The operation stopped. Verify the repository and backup at {0}.': '操作已停止，请核对仓库及备份 {0}。',
   '(empty message)': '（空消息）',
   '{0} file': '{0} 个文件',
   '{0} files': '{0} 个文件',
@@ -8,7 +35,6 @@ export default {
   '{0} selected': '{0} 条已选',
   'A remote-tracking ref contains this range.': '远端跟踪引用已包含该提交范围。',
   'A write is already in progress.': '已有写操作进行中。',
-  'Abort and discard conflict resolutions': '中止并放弃本次冲突解决',
   'Abort did not restore the original HEAD. Check git status.': '中止后未回到原 HEAD，请检查 git status。',
   Aborted: '已中止',
   'All branches': '全部分支',
@@ -16,7 +42,6 @@ export default {
   'Already reachable from HEAD: {0}': '当前分支已经包含：{0}',
   'An ignored file may be overwritten. Move it first.': '操作可能覆盖忽略文件，请先移走该文件。',
   'Apply filters': '应用筛选',
-  'Apply the reviewed Git operation in {0}?': '要在 {0} 中执行刚才预览的 Git 操作吗？',
   Author: '作者',
   'Author or email': '作者或邮箱',
   'Author width': '作者列宽',
@@ -151,7 +176,6 @@ export default {
   'Previous file': '上一个文件',
   'Previous match': '上一项',
   'Prioritize lane': '固定轨道优先级',
-  Proceed: '继续',
   'Protecting unrelated changes. Move them aside before continuing or aborting.':
     '发现无关改动，请先单独保留这些改动，再继续或中止。',
   'Query exceeds 8192 characters': '搜索条件超过 8192 个字符',
@@ -171,7 +195,6 @@ export default {
   'Reselect the commit.': '请重新选择提交。',
   'Restore from More → Recovery & backups': '可从更多 → 恢复与备份还原',
   'Restore original HEAD': '恢复原 HEAD',
-  'Restore verification failed': '还原校验失败',
   Restored: '已还原',
   Retry: '重试',
   'Rewrites local history. Commit IDs will change.': '将改写本地历史，所选及后续提交的 SHA 会变化。',

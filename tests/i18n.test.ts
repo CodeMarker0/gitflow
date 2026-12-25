@@ -39,8 +39,8 @@ test('VS Code contribution labels and all translated messages are present with m
 test('format parameters are inserted literally and Git syntax is independent of the UI language', () => {
   const path = '项目/$&-{0}/repo'
   assert.equal(
-    translate('zh-CN', 'Apply the reviewed Git operation in {0}?', path),
-    '要在 ' + path + ' 中执行刚才预览的 Git 操作吗？'
+    translate('zh-CN', 'Apply {0} to {1} ({2})?', 'Squash', path, '676f18fd'),
+    '要在 ' + path + '（676f18fd）上执行 Squash 吗？'
   )
   assert.equal(translate('en', '{0} preview', 'Squash'), 'Squash preview')
   assert.equal(translate('zh-CN', '{0} results', 0), '0 条结果')

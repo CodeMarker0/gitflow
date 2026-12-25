@@ -8,6 +8,8 @@ import { Git } from './git/cli'
 import { Operations, type Backup } from './git/operations'
 import { metadata, history, authors } from './git/history'
 import { patch } from './git/review'
+import { savePatch } from './git/export'
+import { summarize } from './summary'
 import { Inspection } from './git/inspection'
 import { blame, type Attribution } from './git/blame'
 import { relative as ago } from './time'
@@ -61,10 +63,23 @@ export function activate(context: v.ExtensionContext) {
     if (!managers.has(root))
       managers.set(
         root,
-        new Operations(g, {
-          read: () => context.workspaceState.get<Backup[]>(key, []),
-          write: (b) => context.workspaceState.update(key, b),
-        })
+        new Operations(
+          g,
+          {
+            read: () => context.workspaceState.get<Backup[]>(key, []),
+            write: (b) => context.workspaceState.update(key, b),
+          },
+          () => {
+            trust()
+            if (repos.get(root) !== g) throw Error(t('Repository closed'))
+            for (const doc of [...v.workspace.textDocuments, ...v.workspace.notebookDocuments]) {
+              if (!doc.isDirty || doc.uri.scheme !== 'file') continue
+              const path = here(g.cwd, directory(doc.uri.fsPath))
+              if (path !== '..' && !path.startsWith('../') && !/^[A-Za-z]:/.test(path))
+                throw Error(t('Save or move unsaved changes in this repository before writing.'))
+            }
+          }
+        )
       )
     return managers.get(root)!
   }
@@ -253,17 +268,35 @@ export function activate(context: v.ExtensionContext) {
             defaultUri: v.Uri.file(g.cwd + '/changes.patch'),
             filters: { [t('Patch')]: ['patch'] },
           })
-          if (uri) await v.workspace.fs.writeFile(uri, await patch(g, req.ids, signal))
+          if (uri) {
+            if (
+              uri.scheme !== 'file' ||
+              v.workspace.textDocuments.some((d) => d.isDirty && d.uri.toString() === uri.toString())
+            )
+              throw Error(t('Choose a new patch file. Existing files and Git metadata are protected.'))
+            const bytes = await patch(g, req.ids, signal)
+            signal.throwIfAborted()
+            trust()
+            await savePatch(g, uri.fsPath, bytes)
+          }
           break
         }
-        case 'plan':
-          return emit({ type: 'plan', plan: await manager(root, g).preview(req.action, req.ids, signal) })
+        case 'plan': {
+          const plan = await manager(root, g).preview(req.action, req.ids, signal)
+          if (plan.head !== m.head || plan.branch !== m.branch)
+            throw Error(t('Branch or HEAD changed. Review the repository again.'))
+          const data = await inspection.review(req.ids, 0, signal)
+          return emit({ type: 'plan', plan, summary: summarize(plan, data) })
+        }
         case 'apply': {
           const op = manager(root, g)
-          const label = t('Proceed')
+          const info = op.describe(req.token)
+          const action =
+            info.action === 'cherry-pick' ? 'Cherry-pick' : info.action === 'squash' ? 'Squash' : 'Revert'
+          const label = t('Confirm {0}', action)
           const ok = await v.window.showWarningMessage(
-            t('Apply the reviewed Git operation in {0}?', g.cwd),
-            { modal: true },
+            t('Apply {0} to {1} ({2})?', action, info.branch, info.head.slice(0, 10)),
+            { modal: true, detail: g.cwd + '\n' + t('Selected commits · {0}', info.count) },
             label
           )
           if (ok !== label) return emit({ type: 'notice', text: t('Cancelled'), refresh: false })
@@ -286,7 +319,7 @@ export function activate(context: v.ExtensionContext) {
               void v.window
                 .showWarningMessage(t('Git paused. Resolve and stage conflicts before continuing.'), label)
                 .then((s) => {
-                  if (s === label) void recover(root)
+                  if (s === label) void recover(root).catch((e) => v.window.showErrorMessage(error(e)))
                 })
             }
             throw e
@@ -380,7 +413,8 @@ export function activate(context: v.ExtensionContext) {
         ? [...repos.keys()][0]
         : (await v.window.showQuickPick([...repos].map(([key, g]) => ({ key, label: g.cwd }))))?.key)
     if (!root) return
-    const g = repos.get(root)!
+    const g = repos.get(root)
+    if (!g) throw Error(t('Repository closed'))
     const op = manager(root, g)
     const entries = op.ledger.read()
     if (!entries.length) {
@@ -412,13 +446,20 @@ export function activate(context: v.ExtensionContext) {
         ? (['restore'] as const)
         : ([] as const)
     if (!choices.length) {
-      void v.window.showInformationMessage(t('No active operation. Backup retained at {0}', b.ref))
+      void v.window.showInformationMessage(
+        t(
+          b.phase === 'pending'
+            ? 'Unverified operation. Inspect git status and the backup at {0}.'
+            : 'No active operation. Backup retained at {0}',
+          b.ref
+        )
+      )
       return
     }
     const labels = {
       conflicts: t('Open unresolved files'),
       continue: t('Continue'),
-      abort: t('Abort and discard conflict resolutions'),
+      abort: t('Abort the verified operation'),
       restore: t('Restore original HEAD'),
     }
     const answer = await v.window.showQuickPick(
@@ -442,8 +483,18 @@ export function activate(context: v.ExtensionContext) {
     const label = answer.label
     if (
       (await v.window.showWarningMessage(
-        label + ' · ' + b.branch + ' · ' + b.ref,
-        { modal: true },
+        label + ' · ' + b.branch,
+        {
+          modal: true,
+          detail:
+            g.cwd +
+            '\n' +
+            b.ref +
+            '\n' +
+            (answer.mode === 'restore'
+              ? b.after?.slice(0, 10) + ' → ' + b.before.slice(0, 10)
+              : b.action + ' · ' + t('Selected commits · {0}', b.order.length)),
+        },
         label
       )) !== label
     )

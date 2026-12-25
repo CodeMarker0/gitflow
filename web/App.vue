@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
-import type { Bridge, Commit, Action, Plan, Response } from '../src/protocol'
+import { computed, shallowRef, ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import type { Bridge, Commit, Action, Plan, Response, Summary } from '../src/protocol'
 import { serialize, quote } from '../src/query'
 import { short, t } from './client'
 import History from './History.vue'
@@ -112,6 +112,10 @@ const groups = computed(() =>
 const authors = computed(() =>
   names.value.filter((n) => n.toLowerCase().includes(author.value.toLowerCase())).slice(0, 30)
 )
+const summary = shallowRef<Summary>()
+const selectionKey = computed(() =>
+  [root.value, meta.value?.head, meta.value?.branch, ...ids.value].join('|')
+)
 const plan = ref<Plan>(),
   message = ref(''),
   problem = ref(''),
@@ -131,7 +135,12 @@ function hide() {
   menu.value = ''
 }
 function dismiss() {
-  if (!writing.value) dialog.value = ''
+  if (writing.value) return
+  dialog.value = ''
+  plan.value = undefined
+  summary.value = undefined
+  message.value = ''
+  problem.value = ''
 }
 function show(name: string, e: MouseEvent, c?: Commit) {
   if (c && !selected.value.has(c.id)) select(rows.value.findIndex((r) => r.commit.id === c.id))
@@ -214,18 +223,36 @@ function keyboard(e: KeyboardEvent) {
 function planFor(a: Action) {
   hide()
   if (input.value.trim() !== query.value || busy.value) return
+  if (dialog.value || !ids.value.length || writing.value) return
+  const key = selectionKey.value
   action.value = a
   dialog.value = 'plan'
   plan.value = undefined
   problem.value = ''
   call({ op: 'plan', ids: ids.value, action: a }, (r) => {
+    if (dialog.value !== 'plan' || key !== selectionKey.value || problem.value) return
     if (r.type === 'error') problem.value = r.message
     if (r.type === 'plan') {
+      if (r.plan.branch !== meta.value?.branch || r.plan.head !== meta.value?.head || r.plan.action !== a) {
+        problem.value = t('Review the selection again. The repository or selection changed.')
+        return
+      }
+      summary.value = r.summary
       plan.value = r.plan
       message.value = r.plan.message
     }
   })
 }
+watch(root, () => {
+  writing.value = false
+  dismiss()
+})
+watch(selectionKey, () => {
+  if (dialog.value === 'plan' && !writing.value && !problem.value) {
+    problem.value = t('Review the selection again. The repository or selection changed.')
+    plan.value = undefined
+  }
+})
 function run() {
   if (!plan.value || writing.value) return
   writing.value = true
@@ -502,7 +529,18 @@ onUnmounted(() => {
             >
               {{ actionName(a) }}
             </button>
-            <button v-if="small" class="icon" @click="open"><Icon name="arrow-right" /></button>
+            <button
+              v-if="width <= 470"
+              class="icon"
+              aria-haspopup="menu"
+              :title="t('More actions')"
+              @click="show('more', $event)"
+            >
+              <Icon name="ellipsis" />
+            </button>
+            <button v-if="small" class="icon" :title="t('Inspector')" @click="open">
+              <Icon name="arrow-right" />
+            </button>
           </div>
         </div>
         <Split
@@ -682,9 +720,9 @@ onUnmounted(() => {
         <button @click="manage"><Icon name="history" />{{ t('Recovery & backups') }}</button>
       </template>
     </div>
-    <dialog ref="modal" @cancel.prevent="dismiss">
+    <dialog ref="modal" aria-labelledby="dialog-title" @cancel.prevent="dismiss">
       <div class="bar modal-head">
-        <strong class="fill">{{
+        <strong id="dialog-title" class="fill">{{
           dialog === 'info' ? t('Commit details') : t('{0} preview', actionName(action))
         }}</strong><button class="icon" :disabled="writing" :title="t('Close (Esc)')" @click="dismiss">
           <Icon name="close" />
@@ -702,57 +740,71 @@ onUnmounted(() => {
           ><p class="error">{{ problem }}</p>
           <button class="link" @click="manage">{{ t('Recovery & backups') }}</button></template
         >
-        <template v-else-if="plan">
+        <template v-else-if="plan && summary">
+          <div class="target-label muted">
+            {{ t('Target branch') }} · {{ repos.find((r) => r.key === root)?.name }}
+          </div>
           <div class="bar plan-target">
-            <Icon name="git-branch" /><strong>{{ plan.branch }}</strong
-            ><span class="muted mono">HEAD {{ short(plan.head) }}</span
-            ><span class="fill" />{{ t(count === 1 ? '{0} file' : '{0} files', count) }}
+            <Icon name="git-branch" /><strong>{{ plan.branch }}</strong>
+            <span class="mono muted" :title="plan.head">HEAD {{ short(plan.head) }}</span>
           </div>
-          <div class="changes bar">
-            <span class="green">+{{ data?.files.reduce((a, f) => a + Math.max(0, f.add), 0) }}</span
-            ><span class="red">−{{ data?.files.reduce((a, f) => a + Math.max(0, f.del), 0) }}</span
-            ><span class="ellipsis muted" :title="data?.files.map((f) => f.path).join('\n')">{{
-              data?.files.map((f) => f.path.split('/').at(-1)).join(' · ')
-            }}</span>
-          </div>
+          <details class="plan-files">
+            <summary>
+              <span
+                >{{ t('Source changes') }} ·
+                {{ t(summary.paths.length === 1 ? '{0} file' : '{0} files', summary.paths.length) }}</span
+              >
+              <span class="green">+{{ summary.add }}</span
+              ><span class="red">−{{ summary.del }}</span>
+            </summary>
+            <div class="plan-list mono" tabindex="0">
+              <div v-for="path in summary.paths" :key="path">{{ path }}</div>
+            </div>
+          </details>
           <div class="caption">{{ t('Execution order') }} · {{ plan.order.length }}</div>
-          <div v-for="id in plan.order" :key="id" class="plan-row bar">
-            <span class="mono">{{ short(id) }}</span><span class="ellipsis">{{
-              data?.messages[data.order.indexOf(id)]?.split('\n')[0]
-            }}</span>
+          <div class="plan-list" tabindex="0" :aria-label="t('Execution order')">
+            <div v-for="(id, i) in plan.order" :key="id" class="plan-row bar">
+              <span class="mono" :title="id">{{ short(id) }}</span>
+              <span class="ellipsis" :title="summary.titles[i]">{{
+                summary.titles[i] || t('(empty message)')
+              }}</span>
+            </div>
           </div>
           <template v-if="action === 'squash'">
-            <div v-if="plan.replay.length">
-              {{ t('Replay descendants') }} · {{ plan.replay.map(short).join(' → ') }}
-            </div>
+            <details v-if="plan.replay.length" class="replay">
+              <summary>{{ t('Replay descendants') }} · {{ plan.replay.length }}</summary>
+              <div class="plan-list mono" tabindex="0">{{ plan.replay.map(short).join(' → ') }}</div>
+            </details>
             <label
-              >{{ t('New commit message') }}<textarea v-model="message" rows="3" maxlength="100000" />
+              >{{ t('New commit message') }}<textarea v-model="message" rows="3" :disabled="writing" />
             </label>
           </template>
           <p v-if="action === 'squash' && message.length > 100000" class="error">
             {{ t('Shorten the message to 100,000 characters.') }}
           </p>
-          <p class="risk">
-            <Icon name="warning" />{{
-              action === 'squash'
-                ? t('Rewrites local history. Commit IDs will change.')
-                : t('Conflicts may pause the operation. Resolve or abort from Recovery.')
-            }}
-          </p>
           <div class="muted">
             {{ t('Restore from More → Recovery & backups') }}<br /><span class="mono">{{ plan.backup }}</span>
           </div>
-          <div class="actions bar">
-            <button :disabled="writing" @click="dismiss">{{ t('Cancel') }}</button><button
-              class="primary"
-              :disabled="writing || (action === 'squash' && (!message.trim() || message.length > 100000))"
-              @click="run"
-            >
-              {{ writing ? t('Working…') : t('Confirm {0}', actionName(action)) }}
-            </button>
-          </div>
         </template>
-        <p v-else>{{ t('Checking repository and selection…') }}</p>
+        <p v-else role="status">{{ t('Checking repository and selection…') }}</p>
+      </div>
+      <div v-if="dialog === 'plan' && plan && !problem" class="confirmation">
+        <p class="risk" role="note">
+          <Icon name="warning" />{{
+            action === 'squash'
+              ? t('Rewrites local history. Commit IDs will change.')
+              : t('Conflicts may pause the operation. Resolve or abort from Recovery.')
+          }}
+        </p>
+        <div class="actions bar">
+          <button :disabled="writing" @click="dismiss">{{ t('Cancel') }}</button><button
+            class="primary"
+            :disabled="writing || (action === 'squash' && (!message.trim() || message.length > 100000))"
+            @click="run"
+          >
+            {{ writing ? t('Working…') : t('Confirm {0}', actionName(action)) }}
+          </button>
+        </div>
       </div>
     </dialog>
     <div v-if="toast" class="toast bar" role="status">

@@ -58,7 +58,9 @@ Drag a divider to resize, double-click to reset it or focus it and use the arrow
 
 ## Organize local commits
 
-Before starting, make sure nothing else is writing to the repository. Review the branch, order, files and backup ref in the preview. Git Flow asks for a second confirmation in VS Code before it writes.
+Save your work and make sure nothing else is writing to the repository. Check the repository, target branch, original HEAD, order and backup ref. Expand **Source changes** to see file paths. The counts describe the selected commits. Revert applies changes in reverse. VS Code asks you to confirm the action and target again before writing.
+
+Git Flow blocks writes if this window has unsaved files in the repository or the index has `assume-unchanged` or `skip-worktree` entries. This can affect sparse checkouts. Use a full checkout for these operations. When exporting a patch, choose a new file name to avoid overwriting an existing file.
 
 ### Squash
 
@@ -78,9 +80,13 @@ Cherry-pick applies commits in dependency order. Revert undoes them in reverse o
 
 Before writing, Git Flow checks the branch, HEAD, working tree, index, untracked files, ignored files at risk of being overwritten, shallow history and ongoing Git operations. It takes a repository lock and saves the original HEAD under `refs/gitflow/backups/`. Git hooks and signing requirements still apply.
 
-- **Resolve conflicts.** Open **More actions → Recovery & backups** or run **Git Flow: Manage Backups and Pending Operations**. Resolve and stage the files, then continue or abort. After a restart, reopen the original workspace.
-- **Restore a backup.** You can restore a successful operation only if the branch and HEAD match the recorded result and no new work is at risk. The result is saved under `refs/gitflow/results/`. If a check blocks restoration, inspect the backup with `git show <backup-ref>` before proceeding manually.
+- **Resolve conflicts.** Open **More actions → Recovery & backups** or run **Git Flow: Manage Backups and Pending Operations**. Resolve and stage only the files in conflict, then continue. Git Flow checks for untracked files, unstaged edits and unrelated staged changes. After a restart, reopen the original workspace.
+- **Abort a paused operation.** The original conflict contents and index must still match. Save edited resolutions separately before handling a manual abort. If earlier steps created commits, Git Flow retains the partial result under `refs/gitflow/partial/` before aborting. For older or unverifiable sessions, inspect `git status` and finish manually.
+- **Restore a backup.** You can restore a successful operation only if the branch and HEAD match the recorded result and no new work is at risk. A remote-tracking ref containing the result blocks restoration. The result is saved under `refs/gitflow/results/`. If a check blocks restoration, inspect the backup with `git show <backup-ref>` before proceeding manually.
+- **Interrupted restore.** If files changed before the branch could move, inspect `git status`, `git diff --cached` and both saved refs. Copy important files elsewhere before proceeding. Git Flow does not force a rollback.
 - **Check a stale lock.** After an interruption, inspect the process ID in `gitflow-write.lock` in the common Git directory. Check the actual Git state and verify that no linked worktree is writing before handling the lock. Backups are retained until removed manually.
+
+**Backup scope.** Run `git for-each-ref refs/gitflow/` to list saved refs. These local refs protect committed history. Keep separate backups of uncommitted work and protect against repository or disk loss.
 
 ## Limits and development
 

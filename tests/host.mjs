@@ -238,6 +238,22 @@ try {
   await wait(() => existsSync(join(dir, 'history')))
   await f.locator('.chip').waitFor({ timeout: 8000 })
   assert.match(await f.locator('.chip').innerText(), /src\/demo.ts/)
+  if (full) {
+    writeFileSync(join(dir, 'dirty-request'), '')
+    await wait(() => existsSync(join(dir, 'dirty-ready')))
+    assert.equal(git('status', '--porcelain'), '')
+    await f.locator('#row3').click({ modifiers: ['Shift'] })
+    await f.locator('.multi').getByText('Squash').click()
+    await f.locator('dialog .error').filter({ hasText: 'unsaved changes' }).waitFor({ timeout: 10000 })
+    assert.equal(await f.locator('dialog .primary').count(), 0)
+    assert.equal(git('for-each-ref', 'refs/gitflow'), '')
+    await f.locator('.modal-head button').click()
+    writeFileSync(join(dir, 'dirty-checked'), '')
+    await wait(() => existsSync(join(dir, 'clean-ready')))
+    await f.locator('.chip').waitFor({ timeout: 8000 })
+    await f.locator('#row0').click()
+    console.log('Verified unsaved editor protection with clean Git status')
+  }
   await f.locator('#row3').click({ modifiers: ['Shift'] })
   await f.locator('.multi').getByText('Squash').click()
   await f.locator('dialog textarea').waitFor({ timeout: 15000 })
@@ -261,7 +277,16 @@ try {
     const earlier = git('rev-parse', 'HEAD~4')
     await f.locator('dialog textarea').fill('feat: tune worker batch size')
     await f.locator('dialog .primary').click()
-    const confirm = page.locator('.monaco-dialog-box .monaco-button').filter({ hasText: 'Proceed' })
+    const confirm = page
+      .locator('.monaco-dialog-box .monaco-button')
+      .filter({ hasText: /Confirm (Squash|Cherry-pick|Revert)/ })
+    await confirm.waitFor({ timeout: 8000 })
+    const confirmation = await page.locator('.monaco-dialog-box').innerText()
+    assert.ok(
+      confirmation.includes('main') &&
+        confirmation.includes(before.slice(0, 10)) &&
+        confirmation.includes('Confirm Squash')
+    )
     await confirm.click({ timeout: 8000 })
     await f.locator('dialog').waitFor({ state: 'hidden', timeout: 30000 })
     assert.equal(git('log', '-1', '--format=%s'), 'feat: tune worker batch size')
@@ -341,6 +366,54 @@ try {
       console.log(
         'Verified native cancellation, multiple repositories, empty history, safe HTML, cherry-pick and revert'
       )
+      // Exercise a real Git sequencer stop and recovery from the Webview.
+      // A temporary branch changes the same line as the checked-out branch.
+      const beforeConflict = git('rev-parse', 'HEAD')
+      git('checkout', '-qb', 'disputed', before + '~1')
+      add('disputed-worker-setting', 'export const timeout = 5000\nexport const batch = 999\n')
+      const disputed = git('rev-parse', 'HEAD')
+      git('checkout', '-q', 'main')
+      await f.locator('.toolbar [title="Refresh"]').click()
+      await sleep(900)
+      await search.fill('branch:disputed disputed-worker-setting')
+      await search.press('Enter')
+      await f.locator('.conditions [role=status]').filter({ hasText: '1 result' }).waitFor({ timeout: 15000 })
+      await f.locator('#row0').filter({ hasText: 'disputed-worker-setting' }).click()
+      await f.locator('.toolbar [title="More actions"]').click()
+      await f.locator('.popup').getByText('Cherry-pick').click()
+      await f
+        .locator('dialog .plan-row')
+        .filter({ hasText: 'disputed-worker-setting' })
+        .waitFor({ timeout: 15000 })
+      await f.locator('dialog .primary').click()
+      await confirm.click({ timeout: 8000 })
+      await f
+        .locator('dialog .error')
+        .filter({ hasText: 'refs/gitflow/backups/' })
+        .waitFor({ timeout: 30000 })
+      assert.equal(git('rev-parse', 'CHERRY_PICK_HEAD'), disputed)
+      assert.equal(git('rev-parse', 'HEAD'), beforeConflict)
+      await f.locator('dialog .link').click()
+      const pending = picks.filter({ hasText: 'Pending' }).first()
+      await pending.waitFor({ timeout: 12000 })
+      const resolved = 'export const timeout = 5000\nexport const batch = 17\n'
+      writeFileSync(file, resolved)
+      git('add', 'src/demo.ts')
+      await pending.click()
+      await picks.filter({ hasText: 'Continue' }).first().click({ timeout: 12000 })
+      await page
+        .locator('.monaco-dialog-box .monaco-button')
+        .filter({ hasText: 'Continue' })
+        .first()
+        .click({ timeout: 8000 })
+      await wait(() => git('rev-parse', 'HEAD') !== beforeConflict, 120)
+      await wait(() => !existsSync(join(workspace, '.git', 'gitflow-write.lock')), 120)
+      assert.equal(git('rev-parse', 'HEAD~'), beforeConflict)
+      assert.equal(readFileSync(file, 'utf8'), resolved)
+      assert.equal(git('status', '--porcelain'), '')
+      assert.equal(git('for-each-ref', '--format=%(refname)', 'refs/gitflow/backups').split('\n').length, 4)
+      git('fsck', '--full')
+      console.log('Verified conflict stop, staged resolution, native Continue and final repository integrity')
     }
   }
   writeFileSync(join(dir, 'done'), '')

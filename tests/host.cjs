@@ -94,6 +94,22 @@ exports.run = async () => {
     await waitFor('next')
     await v.commands.executeCommand('gitflow.history', uri)
     mark('history')
+    if (full) {
+      await waitFor('dirty-request')
+      const edit = new v.WorkspaceEdit()
+      edit.insert(uri, new v.Position(0, 0), '// unsaved in editor only\\n')
+      assert.ok(await v.workspace.applyEdit(edit))
+      const dirty = await v.workspace.openTextDocument(uri)
+      assert.ok(dirty.isDirty)
+      mark('dirty-ready')
+      await waitFor('dirty-checked')
+      assert.ok(dirty.isDirty && dirty.getText().startsWith('// unsaved in editor only'))
+      await v.window.showTextDocument(dirty)
+      await v.commands.executeCommand('workbench.action.files.revert')
+      assert.ok(!dirty.isDirty)
+      await v.commands.executeCommand('gitflow.history', uri)
+      mark('clean-ready')
+    }
     await waitFor('done')
     if (Number(process.env.GITFLOW_MEMORY)) {
       const cycles = Number(process.env.GITFLOW_CYCLES)

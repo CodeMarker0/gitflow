@@ -1,3 +1,12 @@
+import {
+  capturePause,
+  checkPosition,
+  identity,
+  type Pause,
+  verifyBatch,
+  verifyResolution,
+  visibleIndex,
+} from './safety'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, realpath, rmdir, stat, open, unlink, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -14,7 +23,7 @@ export interface Backup {
   after?: string
   branch: string
   action: Action
-  paused?: { head: string; paths: string[] }
+  paused?: Pause
   phase: 'pending' | 'done' | 'aborted' | 'failed' | 'restored'
 }
 export interface Ledger {
@@ -73,6 +82,7 @@ async function exclusive<T>(g: Git, run: () => Promise<T>) {
 }
 async function clean(g: Git) {
   if ((await markers(g)).size) throw Error(g.t('Finish the active Git operation first.'))
+  await visibleIndex(g)
   if (await g.run(['status', '--porcelain=v1', '--ignore-submodules=none', '--untracked-files=all', '-z']))
     throw Error(g.t('Commit or stash all changes, including untracked files, first.'))
 }
@@ -191,7 +201,13 @@ async function prepare(g: Git, action: Action, ids: string[], signal?: AbortSign
   return { action, order, head: m.head, branch: m.branch, replay, message }
 }
 const write = { write: true, env: { GIT_EDITOR: 'true' } }
-async function squash(g: Git, plan: Plan, message: string) {
+async function preserveResult(g: Git, ref: string, head: string) {
+  const existing = await g.line(['rev-parse', '--verify', '-q', ref], { ok: [1] })
+  if (existing && existing !== head)
+    throw Error(g.t('The saved result ref points to another commit. Restore blocked.'))
+  if (!existing) await g.run(['update-ref', ref, head, '0'.repeat(head.length)], write)
+}
+async function squash(g: Git, plan: Plan, message: string, guard: () => void) {
   if (!message.trim() || message.includes('\0')) throw Error(g.t('Enter a commit message.'))
   const [first, last] = await items(g, [plan.order[0], plan.order.at(-1)!])
   const base = first.parents[0]
@@ -225,6 +241,7 @@ async function squash(g: Git, plan: Plan, message: string) {
     const fresh = await prepare(g, 'squash', plan.order)
     if (fresh.head !== plan.head || fresh.branch !== plan.branch)
       throw Error(g.t('HEAD changed during replay.'))
+    guard()
     await g.run(
       ['update-ref', '-m', 'gitflow: squash', 'refs/heads/' + plan.branch, parent, plan.head],
       write
@@ -242,9 +259,11 @@ export class Operations {
   private plans = new Map<string, Plan>()
   constructor(
     readonly git: Git,
-    readonly ledger: Ledger
+    readonly ledger: Ledger,
+    private readonly guard: () => void = () => {}
   ) {}
   async preview(action: Action, ids: string[], signal?: AbortSignal) {
+    this.guard()
     const info = await prepare(this.git, action, ids, signal)
     const token = randomUUID()
     const plan = { ...info, token, backup: 'refs/gitflow/backups/' + Date.now() + '-' + token.slice(0, 8) }
@@ -257,26 +276,21 @@ export class Operations {
     await this.ledger.write([b, ...entries])
   }
   private async rememberConflict(b: Backup) {
-    if (!(await this.pending(b))) {
-      b.phase = 'failed'
-    } else {
-      const head = await this.git.line(['rev-parse', 'HEAD'])
-      // The sequencer has staged its clean changes and marked conflicted paths.
-      // Only these paths may be resolved by a later Continue or Abort.
-      const paths = (
-        await this.git.run(['diff', '--cached', '--name-only', '--no-renames', '-z', head, '--'])
-      )
-        .split('\0')
-        .filter(Boolean)
-      b.paused = { head, paths }
-    }
+    if (await this.matches(b)) b.paused = await capturePause(this.git)
+    else b.phase = 'failed'
     await this.save(b)
+  }
+  describe(token: string) {
+    const plan = this.plans.get(token)
+    if (!plan) throw Error(this.git.t('Expired preview. Review again.'))
+    return { branch: plan.branch, head: plan.head, action: plan.action, count: plan.order.length }
   }
   async execute(token: string, message: string) {
     const g = this.git
     const plan = this.plans.get(token)
     this.plans.delete(token)
     if (!plan) throw Error(g.t('Expired preview. Review again.'))
+    this.guard()
     return exclusive(g, async () => {
       const check = await prepare(g, plan.action, plan.order)
       if (
@@ -294,16 +308,26 @@ export class Operations {
         action: plan.action,
         phase: 'pending',
       }
+      this.guard()
       await g.run(['update-ref', b.ref, b.before, '0'.repeat(b.before.length)], write)
-      await this.save(b)
+      // A ledger failure must never leave the caller without the name of the durable ref.
       try {
-        if (plan.action === 'squash') b.after = await squash(g, plan, message)
+        await this.save(b)
+      } catch (e) {
+        throw Error((e as Error).message + '\n' + g.t('Backup: {0}', b.ref))
+      }
+      let runningBatch = false
+      try {
+        if (plan.action === 'squash') b.after = await squash(g, plan, message, this.guard)
         else {
           await clean(g)
-          if ((await g.line(['rev-parse', 'HEAD'])) !== b.before || (await currentBranch(g)) !== b.branch)
-            throw Error(g.t('Branch changed before execution.'))
+          await collisions(g, plan.order)
+          await checkPosition(g, b.branch, b.before)
+          this.guard()
+          runningBatch = true
           await g.run([plan.action, ...(plan.action === 'revert' ? ['--no-edit'] : []), ...plan.order], write)
-          b.after = await g.line(['rev-parse', 'HEAD'])
+          runningBatch = false
+          b.after = await verifyBatch(g, b.before, b.branch, b.order.length)
         }
         await clean(g)
         if ((await g.line(['rev-parse', 'HEAD'])) !== b.after || (await currentBranch(g)) !== b.branch)
@@ -312,15 +336,32 @@ export class Operations {
         await this.save(b)
         return b
       } catch (e) {
-        await this.rememberConflict(b)
+        try {
+          if (runningBatch) await this.rememberConflict(b)
+          else {
+            b.phase = 'failed'
+            await this.save(b)
+          }
+        } catch {
+          throw Error(
+            (e as Error).message +
+              '\n' +
+              g.t('The operation stopped. Verify the repository and backup at {0}.', b.ref)
+          )
+        }
         throw Error((e as Error).message + '\n' + g.t('Backup: {0}', b.ref))
       }
     })
   }
   async pending(b: Backup) {
+    if (!b.paused?.identity || !(await this.matches(b))) return false
+    return b.paused.identity === (await identity(this.git))
+  }
+  private async matches(b: Backup) {
     if (b.action === 'squash' || b.phase !== 'pending') return false
     const state = await markers(this.git)
     const marker = b.action === 'revert' ? 'REVERT_HEAD' : 'CHERRY_PICK_HEAD'
+    if ([...state].some((name) => name !== marker && name !== 'sequencer')) return false
     if (state.has('sequencer')) {
       const dir = await this.git.line(['rev-parse', '--absolute-git-dir'])
       const head = await readFile(join(dir, 'sequencer', 'head'), 'utf8').catch(() => '')
@@ -343,6 +384,7 @@ export class Operations {
   async recover(ref: string, mode: 'continue' | 'abort' | 'restore') {
     const g = this.git
     return exclusive(g, async () => {
+      this.guard()
       const entry = this.ledger.read().find((r) => r.ref === ref)
       if (!entry || !/^refs\/gitflow\/backups\/\d+-[0-9a-f]{8}$/.test(ref)) throw Error(g.t('Invalid backup'))
       const b = { ...entry }
@@ -354,13 +396,42 @@ export class Operations {
           throw Error(g.t('HEAD changed. Restore blocked to protect new commits.'))
         await clean(g)
         await collisions(g, [], b.before)
-        await g.run(
-          ['update-ref', 'refs/gitflow/results/' + ref.split('/').pop(), head, '0'.repeat(head.length)],
-          write
-        )
-        await g.run(['reset', '--keep', b.before], write)
-        if ((await g.line(['rev-parse', 'HEAD'])) !== b.before)
-          throw Error(g.t('Restore verification failed'))
+        if (b.action !== 'squash' && (await verifyBatch(g, b.before, b.branch, b.order.length)) !== head)
+          throw Error(g.t('Unexpected branch or HEAD after operation.'))
+        const result = 'refs/gitflow/results/' + ref.split('/').pop()
+        if (await g.line(['for-each-ref', '--contains=' + head, '--format=%(refname)', 'refs/remotes']))
+          throw Error(g.t('A remote-tracking ref contains the result. Restore blocked.'))
+        await preserveResult(g, result, head)
+        await clean(g)
+        await checkPosition(g, b.branch, head)
+        this.guard()
+        // Never reset whichever branch happens to be current. A two-tree
+        // checkout preserves local edits; only advance the named branch if it
+        // still points to our recorded result. Never force a rollback on failure.
+        try {
+          if (b.action !== 'squash') await g.run(['read-tree', '-m', '-u', head, b.before], write)
+          const [target, index] = await Promise.all([
+            g.line(['rev-parse', b.before + '^{tree}']),
+            g.line(['write-tree']),
+          ])
+          if (target !== index) throw Error(g.t('Tree mismatch. Original branch untouched.'))
+          await checkPosition(g, b.branch, head)
+          this.guard()
+          await g.run(
+            ['update-ref', '-m', 'gitflow: restore', 'refs/heads/' + b.branch, b.before, head],
+            write
+          )
+        } catch (e) {
+          throw Error(
+            (e as Error).message +
+              '\n' +
+              g.t(
+                'Restore interrupted. Check git status before proceeding. Both commits are retained at {0}.',
+                ref + ' · ' + result
+              )
+          )
+        }
+        await checkPosition(g, b.branch, b.before)
         await clean(g)
         b.phase = 'restored'
       } else {
@@ -368,33 +439,37 @@ export class Operations {
           throw Error(g.t('No matching operation in progress.'))
         if (!b.paused || head !== b.paused.head)
           throw Error(g.t('Cannot verify the paused operation. Check git status.'))
-        const affected = new Set(b.paused.paths)
-        for (const side of [['--cached'], []]) {
-          const changes = (
-            await g.run(['diff', ...side, '--name-only', '--no-renames', '-z', head, '--'])
-          ).split('\0')
-          if (changes.some((p) => p && !affected.has(p)))
-            throw Error(g.t('Protecting unrelated changes. Move them aside before continuing or aborting.'))
-        }
-        const unresolved = await g.run(['ls-files', '-u', '-z'])
-        if (mode === 'continue' && unresolved)
-          throw Error(g.t('Stage all conflict resolutions before continuing.'))
+        if (mode === 'abort' && head !== b.before)
+          await preserveResult(g, 'refs/gitflow/partial/' + ref.split('/').pop() + '-' + short(head), head)
+        await visibleIndex(g)
+        await collisions(g, b.order, mode === 'abort' ? b.before : undefined)
+        await verifyResolution(g, b.paused, mode)
+        await checkPosition(g, b.branch, head)
+        if (!(await this.pending(b)))
+          throw Error(g.t('Cannot verify the paused operation. Check git status.'))
+        this.guard()
         try {
           await g.run([b.action, '--' + mode], write)
         } catch (e) {
-          // A successful step may stop at another conflict. Record its new paths.
-          if (await this.pending(b)) await this.rememberConflict(b)
+          // Do not turn the user's staged resolution into a new abort baseline
+          // when a hook fails. Only a new sequencer step may replace it.
+          if (
+            mode === 'continue' &&
+            (await this.matches(b)) &&
+            (await g.line(['rev-parse', 'HEAD'])) !== head
+          )
+            await this.rememberConflict(b)
           throw e
         }
         delete b.paused
         if (mode === 'continue') {
-          b.after = await g.line(['rev-parse', 'HEAD'])
+          b.after = await verifyBatch(g, b.before, b.branch, b.order.length)
           b.phase = 'done'
         } else {
-          if ((await g.line(['rev-parse', 'HEAD'])) !== b.before)
-            throw Error(g.t('Abort did not restore the original HEAD. Check git status.'))
+          await checkPosition(g, b.branch, b.before)
           b.phase = 'aborted'
         }
+        await clean(g)
       }
       await this.save(b)
       return b

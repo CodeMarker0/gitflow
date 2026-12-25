@@ -139,6 +139,59 @@ async function run() {
     await page.locator('.multi').getByText('Squash').click()
     await page.waitForSelector('dialog textarea')
     await snap('squash')
+    await load(1120, 420)
+    // Inspecting a single commit in a short window must still show its real change summary.
+    await page.locator('.toolbar [title="More actions"]').click()
+    await page.locator('.popup').getByText('Revert').click()
+    const dialog = page.getByRole('dialog')
+    await dialog.locator('.plan-target').waitFor()
+    assert.match(await dialog.locator('.plan-files').innerText(), /6 files/)
+    assert.match(await dialog.locator('.plan-row').innerText(), /respect Redis timeout/)
+    await dialog.locator('summary').click()
+    assert.match(await dialog.locator('.plan-files').innerText(), /internal\/diagnosis\/redis.go/)
+    await snap('review-short')
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    await load(940, 640, 'long=1&lang=zh')
+    await page.locator('#row12').click({ modifiers: ['Shift'] })
+    await page.locator('.multi').getByText('Squash').click()
+    await dialog.locator('textarea').waitFor()
+    assert.equal(await dialog.locator('.plan-row').count(), 13)
+    await dialog.locator('.replay summary').click()
+    assert.match(await dialog.locator('.replay').innerText(), /32/)
+    await dialog.locator('textarea').fill('  ')
+    assert.ok(await dialog.locator('.primary').isDisabled())
+    await dialog.locator('textarea').fill('x'.repeat(100001))
+    assert.ok(await dialog.locator('.primary').isDisabled())
+    await dialog.locator('textarea').fill('整理重试逻辑')
+    assert.ok(await dialog.locator('.primary').isEnabled())
+    for (const [w, h] of [
+      [980, 640],
+      [600, 380],
+      [360, 490],
+      [320, 270],
+    ]) {
+      await page.setViewportSize({ width: w, height: h })
+      await page.waitForTimeout(160)
+      const visible = await dialog.evaluate((el) => {
+        const body = el.querySelector<HTMLElement>('.modal-content')!
+        body.scrollTop = 0
+        const buttons = [...el.querySelectorAll('.actions button,.risk')].map((b) =>
+          b.getBoundingClientRect()
+        )
+        return (
+          body.scrollWidth <= body.clientWidth + 1 &&
+          buttons.every((b) => b.top > 0 && b.left >= 0 && b.bottom <= innerHeight && b.right <= innerWidth)
+        )
+      })
+      assert.ok(visible, 'confirm/cancel and long branch names fit at ' + w)
+      if (w === 360) await snap('review-narrow')
+    }
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    await page.locator('.multi button[aria-haspopup]').click()
+    await inside(page)
+    await page.keyboard.press('Escape')
     await load(600, 720, 'lang=zh&theme=high-contrast')
     await snap('contrast')
     await page.locator('#row0').click()

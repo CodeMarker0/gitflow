@@ -1,3 +1,4 @@
+import { summarize } from '../src/summary'
 import { localeFor, translate } from '../src/i18n'
 import { mount } from './mount'
 import type { Bridge, Change, Commit, Meta, Reply, Response } from '../src/protocol'
@@ -66,7 +67,7 @@ const commits: Commit[] = Array.from({ length: 620 }, (_, i) => {
   }
 })
 const meta: Meta = {
-  branch: 'main',
+  branch: params.has('long') ? 'feature/' + 'very-long-branch-name/'.repeat(5) + 'dev' : 'main',
   head: hash(0),
   shallow: false,
   me: 'alex.li@example.org',
@@ -112,6 +113,27 @@ const raw = [
   '     return nil, ErrUnavailable',
   ' }',
 ].join('\n')
+function mockReview(ids: string[]) {
+  const order = ids.slice().reverse()
+  const files: Change[] = paths.map((s, i) => {
+    const path =
+      theme === 'high-contrast' && !i
+        ? 'src/服务/请求处理中间件/横向扩展/连接池/诊断模块/重试策略/请求超时处理器.go'
+        : s
+    return {
+      path,
+      old: i === 3 ? 'internal/cache/client.go' : path,
+      status: 'MAMRMD'[i],
+      add: [5, 32, 2, 8, 14, 0][i],
+      del: [2, 0, 1, 4, 2, 26][i],
+      tip: ids[0],
+      base: hash(1),
+      submodule: false,
+    }
+  })
+
+  return { files, order, messages: order.map((id) => commits.find((c) => c.id === id)!.title), linear: true }
+}
 let send: (m: Reply) => void
 const bridge: Bridge = {
   load: () => ({}),
@@ -155,34 +177,8 @@ const bridge: Bridge = {
       }
       case 'authors':
         return emit({ type: 'authors', names: [...new Set(commits.map((c) => c.author))] })
-      case 'review': {
-        const order = req.ids.slice().reverse()
-        const files: Change[] = paths.map((s, i) => {
-          const path =
-            theme === 'high-contrast' && !i
-              ? 'src/服务/请求处理中间件/横向扩展/连接池/诊断模块/重试策略/请求超时处理器.go'
-              : s
-          return {
-            path,
-            old: i === 3 ? 'internal/cache/client.go' : path,
-            status: 'MAMRMD'[i],
-            add: [5, 32, 2, 8, 14, 0][i],
-            del: [2, 0, 1, 4, 2, 26][i],
-            tip: req.ids[0],
-            base: hash(1),
-            submodule: false,
-          }
-        })
-        return emit({
-          type: 'review',
-          data: {
-            files,
-            order,
-            messages: order.map((id) => commits.find((c) => c.id === id)!.title),
-            linear: true,
-          },
-        })
-      }
+      case 'review':
+        return emit({ type: 'review', data: mockReview(req.ids) })
       case 'diff':
         return emit(
           {
@@ -192,20 +188,19 @@ const bridge: Bridge = {
           },
           req.file.path === paths[1] ? 100 : 4
         )
-      case 'plan':
-        return emit({
-          type: 'plan',
-          plan: {
-            action: req.action,
-            order: req.ids.slice().reverse(),
-            head: hash(0),
-            branch: 'main',
-            backup: 'refs/gitflow/backups/20261224-182052',
-            token: 'demo',
-            message: 'fix(cache): bound Redis retries and share connection pools',
-            replay: [],
-          },
-        })
+      case 'plan': {
+        const plan = {
+          action: req.action,
+          order: req.action === 'revert' ? req.ids : req.ids.slice().reverse(),
+          head: hash(0),
+          branch: meta.branch,
+          backup: 'refs/gitflow/backups/20261224-182052',
+          token: 'demo',
+          message: 'fix(cache): bound Redis retries and share connection pools',
+          replay: params.has('long') ? commits.slice(0, 32).map((c) => c.id) : [],
+        }
+        return emit({ type: 'plan', plan, summary: summarize(plan, mockReview(req.ids)) })
+      }
       case 'cancel':
         return
       default:
