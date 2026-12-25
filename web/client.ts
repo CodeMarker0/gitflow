@@ -1,8 +1,8 @@
-import { localeFor, translate, type Message } from '../src/i18n'
+import { translate, type Locale, type Message } from '../src/i18n'
 import { ref } from 'vue'
 import type { Bridge, Response, Request, Commit } from '../src/protocol'
 import type { Node } from '../src/graph'
-export const locale = ref(localeFor(document.documentElement.lang))
+export const locale = ref<Locale>('en')
 export const t = (message: Message, ...args: (string | number)[]) => translate(locale.value, message, ...args)
 export const short = (id: string) => id.slice(0, 8)
 export interface Row {
