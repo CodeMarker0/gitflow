@@ -3,5 +3,7 @@
 !package.nls*.json
 !README.md
 !LICENSE*
+!media/
+!media/icon.png
 !dist/
 !dist/**

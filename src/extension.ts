@@ -353,6 +353,7 @@ export function activate(context: v.ExtensionContext) {
       localResourceRoots: [dir],
       retainContextWhenHidden: true,
     }))
+    p.iconPath = v.Uri.joinPath(context.extensionUri, context.extension.packageJSON.icon)
     const git = target ? repos.get(target.repo) : repos.values().next().value
     if (git && v.workspace.isTrusted) {
       const controller = new AbortController()

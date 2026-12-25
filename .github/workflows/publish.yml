@@ -48,6 +48,8 @@ jobs:
         run: |
           npm run package
           unzip -t gitflow.vsix
+          icon=$(node -p "require('./package.json').icon")
+          unzip -p gitflow.vsix "extension/$icon" | cmp - "$icon"
           for file in extension.cjs ui.js style.css codicon.ttf; do
             unzip -p gitflow.vsix "extension/dist/$file" | cmp - "dist/$file"
           done
