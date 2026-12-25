@@ -109,77 +109,61 @@ const fileCount = computed(() => new Set(p.data?.files.map((f) => f.path)).size)
 const summary = computed(
   () =>
     p.commit?.title ??
-    (p.data?.linear ? t('Net changes', '净变更') : t('Changes by commit', '逐提交变更')) +
+    (p.data?.linear ? t('Net changes') : t('Changes by commit')) +
       ' · ' +
-      fileCount.value +
-      t(fileCount.value === 1 ? ' file' : ' files', ' 个文件')
+      t(fileCount.value === 1 ? '{0} file' : '{0} files', fileCount.value)
 )
 </script>
 <template>
   <section ref="root" class="inspector">
     <div class="summary bar">
-      <button v-if="small" class="icon" :title="t('Back (Esc)', '返回 (Esc)')" @click="emit('close')">
+      <button v-if="small" class="icon" :title="t('Back (Esc)')" @click="emit('close')">
         <Icon name="arrow-left" />
       </button>
       <Icon v-else name="git-commit" />
       <span class="ellipsis summary-title" :title="summary">{{ summary }}</span>
-      <button
-        v-if="commit"
-        class="mini mono"
-        :title="t('Copy SHA', '复制 SHA')"
-        @click="emit('copy', commit.id)"
-      >
+      <button v-if="commit" class="mini mono" :title="t('Copy SHA')" @click="emit('copy', commit.id)">
         {{ short(commit.id) }}<Icon name="copy" />
       </button>
       <select
         v-if="commit && commit.parents.length > 1"
         :value="parent"
-        :aria-label="t('Compare parent', '选择父提交')"
+        :aria-label="t('Compare parent')"
         @change="emit('parent', +($event.target as HTMLSelectElement).value)"
       >
         <option v-for="(id, i) in commit.parents" :key="id" :value="i">
-          {{ t('Parent', '父提交') }} {{ i + 1 }} · {{ short(id) }}
+          {{ t('Parent') }} {{ i + 1 }} · {{ short(id) }}
         </option>
       </select>
-      <button
-        class="icon"
-        :title="t('Full commit messages', '完整提交信息')"
-        :disabled="!data"
-        @click="emit('full')"
-      >
+      <button class="icon" :title="t('Full commit messages')" :disabled="!data" @click="emit('full')">
         <Icon name="info" />
       </button>
       <button
         class="icon"
-        :title="t('Open in editor', '在编辑器中打开')"
+        :title="t('Open in editor')"
         :disabled="!file"
         @click="file && emit('editor', file)"
       >
         <Icon name="go-to-file" />
       </button>
-      <button
-        v-if="!small"
-        class="icon"
-        :title="t('Collapse inspector', '收起检查区')"
-        @click="emit('close')"
-      >
+      <button v-if="!small" class="icon" :title="t('Collapse inspector')" @click="emit('close')">
         <Icon name="chevron-down" />
       </button>
     </div>
     <div v-if="error" class="empty error">{{ error }}</div>
     <div v-else-if="data && !data.files.length" class="empty">
-      {{ t('No changed files', '没有文件变更') }}
+      {{ t('No changed files') }}
     </div>
     <div v-else-if="data" class="review-body">
       <div v-if="!collapsed" class="files" :style="{ width: Math.min(prefs.listWidth, width * 0.48) + 'px' }">
         <div class="subhead bar">
           <span class="fill"
-            >{{ t('Changed files', '变更文件') }} <span class="count">{{ fileCount }}</span></span
+            >{{ t('Changed files') }} <span class="count">{{ fileCount }}</span></span
           >
           <button
             class="icon"
             :class="{ on: prefs.tree }"
-            :title="t('Group by folder', '按目录分组')"
+            :title="t('Group by folder')"
             @click="prefs.tree = !prefs.tree"
           >
             <Icon :name="prefs.tree ? 'list-flat' : 'list-tree'" />
@@ -226,7 +210,7 @@ const summary = computed(
         :min="170"
         :max="Math.floor(width * 0.48)"
         :reset="260"
-        :label="t('File list width', '文件列表宽度')"
+        :label="t('File list width')"
       />
       <div v-if="file" class="diff-pane">
         <div class="subhead bar">
@@ -234,7 +218,7 @@ const summary = computed(
             v-if="collapsed"
             :title="name(file)"
             class="fill"
-            :aria-label="t('Changed files', '变更文件')"
+            :aria-label="t('Changed files')"
             :value="index"
             @change="select(+($event.target as HTMLSelectElement).value)"
           >
@@ -248,18 +232,13 @@ const summary = computed(
             }}</span></template
           >
           <span class="muted">{{ index + 1 }} / {{ data.files.length }}</span>
-          <button
-            class="icon"
-            :disabled="index <= 0"
-            :title="t('Previous file', '上一个文件')"
-            @click="delta(-1)"
-          >
+          <button class="icon" :disabled="index <= 0" :title="t('Previous file')" @click="delta(-1)">
             <Icon name="arrow-up" />
           </button>
           <button
             class="icon"
             :disabled="index === data.files.length - 1"
-            :title="t('Next file', '下一个文件')"
+            :title="t('Next file')"
             @click="delta(1)"
           >
             <Icon name="arrow-down" />
@@ -267,7 +246,7 @@ const summary = computed(
           <button
             class="icon"
             :class="{ on: prefs.ignore }"
-            :title="t('Ignore whitespace', '忽略空白')"
+            :title="t('Ignore whitespace')"
             @click="prefs.ignore = !prefs.ignore"
           >
             <Icon name="whitespace" />
@@ -276,16 +255,16 @@ const summary = computed(
         <div v-if="patch && patch.status !== 'ok'" class="empty">
           <span>{{
             patch.status === 'large'
-              ? t('Large diff', '差异内容较大')
+              ? t('Large diff')
               : patch.status === 'binary'
-                ? t('Binary file', '二进制文件')
-                : t('Submodule', '子模块')
-          }}</span><button class="primary" @click="emit('large')">{{ t('Load patch', '加载补丁') }}</button>
+                ? t('Binary file')
+                : t('Submodule')
+          }}</span><button class="primary" @click="emit('large')">{{ t('Load patch') }}</button>
         </div>
         <div v-else-if="patch && !patch.text" class="empty">
-          {{ t('No visible differences', '无可见差异') }}
+          {{ t('No visible differences') }}
         </div>
-        <div v-else ref="viewer" class="viewer mono" tabindex="0" :aria-label="t('Unified diff', '统一差异')">
+        <div v-else ref="viewer" class="viewer mono" tabindex="0" :aria-label="t('Unified diff')">
           <pre v-if="rawPatch" class="raw-patch">{{ patch?.text }}</pre>
           <div v-else class="diff-code">
             <div

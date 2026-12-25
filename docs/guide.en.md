@@ -1,0 +1,106 @@
+# Git Flow user guide
+
+[Overview](../README.md) · [简体中文](guide.md) · [Search](#search-commits) · [Backups and recovery](#backups-and-recovery)
+
+## Get started
+
+[Install Git Flow](https://marketplace.visualstudio.com/items?itemName=codemarker0.gitflow-history-graph) in VS Code 1.96 or later, or use the command line.
+
+```sh
+code --install-extension codemarker0.gitflow-history-graph
+```
+
+For offline installation, choose **Extensions → … → Install from VSIX** or run `code --install-extension ./gitflow.vsix`. Use Git 2.41 or later for best results. In WSL or a remote SSH session, install the extension and Git on the workspace host.
+
+Open a trusted Git repository and run **Git Flow: Open Commit Graph** from the Command Palette. You can also click the graph icon in the Source Control toolbar. Git Flow uses the Git installation on the workspace host. It does not run Git in untrusted workspaces, fetch, push, build a background index or collect telemetry.
+
+**Language** follows the VS Code display language. Chinese language packs use Simplified Chinese. All other languages use English. Run **Configure Display Language** and restart VS Code to change languages. Commit messages, file contents and Git's own diagnostics are shown as received.
+
+## Search commits
+
+Press `Ctrl+F` or `⌘F` in the graph. Type your search or pick an author, date, path or branch from **Filters**. Put double quotes around values containing spaces.
+
+| Find | Query |
+| --- | --- |
+| Redis changes by one author, excluding merges | `author:"Alex Li" path:internal/diagnosis/ redis -is:merge` |
+| Your commits in the first quarter of 2026 | `@me after:2026-01-01 before:2026-04-01` |
+| A file on the history reachable from main | `branch:main file:"src/components/History Panel.vue"` |
+| A commit by SHA prefix | `sha:7ac219e` |
+
+Plain text matches the full commit message literally, ignoring case. Multiple values for one field match any of those values. Different fields must all match. Dates use the author timestamp and the calendar on the workspace host. The start date is inclusive and the end date is exclusive.
+
+- **Filter** shows matching commits. The result count updates as history loads. Choose **Show in full graph** on a result to see its context. Press `Esc` to return to your previous scroll position.
+- **Find** keeps the graph visible while you step through matches.
+- **Show Path History** is available when you right-click a file or directory in Explorer. Paths are literal and relative to the repository root. Search the old path separately for changes before a rename.
+
+The default view includes locally available branches and tags. It excludes stashes, internal backup refs and unreachable objects. A shallow clone can only show the history it contains.
+
+## Trace a line and review changes
+
+Place the cursor on a saved, committed line. Hover over its attribution or right-click and select **Show Line in Commit Graph** to open the commit, file and highlighted line.
+
+Use `gitflow.inlineBlame` to choose `auto`, `on` or `off`. Auto hides Git Flow's annotation when VS Code's built-in Git annotation is enabled. **Toggle Inline Blame** changes only the current workspace.
+
+| Action | Result |
+| --- | --- |
+| Press ↑ or ↓, then Enter | Select a commit and open the inspector |
+| Use arrow keys in the file list or double-click a file | Move between files or open VS Code’s diff editor |
+| Shift-click a range | Review the combined changes and export a single net patch |
+| Ctrl-click or ⌘-click individual commits | Toggle selection. For separate commits, review changes individually and export their patches in sequence. File counts use unique paths. |
+
+For a merge, Git Flow compares against the first parent by default. Choose another parent in the inspector. Load binary patches on demand.
+
+### Customize the view
+
+Open **Branch navigator** to favorite branches and pin lanes. Use the arrow on a merge row to fold an eligible side branch. **Layout** controls first-parent history, the inspector, columns and row height.
+
+Drag a divider to resize, double-click to reset it or focus it and use the arrow keys. Above 1500 px, you can use **Side by side**. Below 680 px, click a commit to see its details and press `Esc` to go back.
+
+## Organize local commits
+
+Before starting, make sure nothing else is writing to the repository. Review the branch, order, files and backup ref in the preview. Git Flow asks for a second confirmation in VS Code before it writes.
+
+### Squash
+
+Shift-click two or more consecutive local commits, check their combined diff and choose **Squash**. Edit the new commit message and review any later commits that will be replayed. Squashing changes the IDs of both the selected and replayed commits.
+
+![Squash preview on main showing the four commits in execution order, the new message and the backup ref](images/squash-en.png)
+
+The selection must be on the current branch's first-parent chain. It cannot include a root or merge commit, and later commits must not include merges. A local-only repository is supported. If remotes exist, configure a verifiable upstream. Git Flow checks existing remote-tracking refs and blocks ranges already contained in them. Check the current remote state yourself before rewriting history.
+
+Git Flow works in a temporary detached worktree, replays later commits, verifies trees and parents, and updates the branch only if it still points to the original HEAD. The result shows both commit IDs.
+
+### Cherry-pick and Revert
+
+Cherry-pick applies commits in dependency order. Revert undoes them in reverse order. The entire batch is rejected if it contains a merge, a Cherry-pick target already reachable from HEAD, or a Revert target outside the current branch's history.
+
+## Backups and recovery
+
+Before writing, Git Flow checks the branch, HEAD, working tree, index, untracked files, ignored files at risk of being overwritten, shallow history and ongoing Git operations. It takes a repository lock and saves the original HEAD under `refs/gitflow/backups/`. Git hooks and signing requirements still apply.
+
+- **Resolve conflicts.** Open **More actions → Recovery & backups** or run **Git Flow: Manage Backups and Pending Operations**. Resolve and stage the files, then continue or abort. After a restart, reopen the original workspace.
+- **Restore a backup.** You can restore a successful operation only if the branch and HEAD match the recorded result and no new work is at risk. The result is saved under `refs/gitflow/results/`. If a check blocks restoration, inspect the backup with `git show <backup-ref>` before proceeding manually.
+- **Check a stale lock.** After an interruption, inspect the process ID in `gitflow-write.lock` in the common Git directory. Check the actual Git state and verify that no linked worktree is writing before handling the lock. Backups are retained until removed manually.
+
+## Limits and development
+
+Selection and replay are each limited to 500 commits. Diffs above 800 KB or 6,000 lines load on demand as unified patch text up to 8 MB. Exported patches are limited to 32 MB. Blame is disabled for files above roughly 6 million characters or 150,000 lines.
+
+Use Node.js 22.12 or later, npm and Chrome. The project is tested on Node.js 24. Run these commands from the repository root.
+
+```sh
+npm ci
+npm run build
+npm run check
+npm run lint
+npm test
+npm run test:ui
+npm run test:host
+npm run bench
+npm run package
+npm run test:full
+```
+
+Press F5 to launch an Extension Development Host. `npm run dev` opens a browser preview with the same components and sample repository used for the documentation screenshots. Try `?lang=en`, `?theme=light&lang=zh-CN`, `?theme=high-contrast` or `?error=1`. The production bundle excludes the preview and sample data.
+
+Set `CHANNEL=msedge` to test the browser UI in Edge or `VSCODE_EXECUTABLE` to select a VS Code executable. Packaging writes `gitflow.vsix` at the repository root. The full host test installs that package into an isolated environment with a temporary profile and test repositories. Screenshots are saved under `artifacts/screenshots/` and performance data under `artifacts/bench.json`.

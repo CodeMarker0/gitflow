@@ -1,16 +1,26 @@
-const relativeFormat = {
-  en: new Intl.RelativeTimeFormat('en', { style: 'short' }),
-  zh: new Intl.RelativeTimeFormat('zh-CN', { style: 'short' }),
+import { translate, type Locale } from './i18n'
+
+function formatters(locale: Locale) {
+  return {
+    relative: new Intl.RelativeTimeFormat(locale, { style: 'short' }),
+    calendar: new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }),
+  }
 }
-const calendarFormat = {
-  en: new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }),
-  zh: new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric' }),
+const cache = new Map<Locale, ReturnType<typeof formatters>>()
+function formats(locale: Locale) {
+  let item = cache.get(locale)
+  if (!item) {
+    item = formatters(locale)
+    cache.set(locale, item)
+  }
+  return item
 }
-export function calendar(date: string, zh: boolean) {
+
+export function calendar(date: string, locale: Locale) {
   const value = Date.parse(date)
-  return Number.isFinite(value) ? calendarFormat[zh ? 'zh' : 'en'].format(value) : date
+  return Number.isFinite(value) ? formats(locale).calendar.format(value) : date
 }
-export function relative(date: string, zh: boolean, now = Date.now()) {
+export function relative(date: string, locale: Locale, now = Date.now()) {
   const sec = Math.round((Date.parse(date) - now) / 1000)
   for (const [unit, value] of [
     ['year', 31536000],
@@ -19,7 +29,7 @@ export function relative(date: string, zh: boolean, now = Date.now()) {
     ['hour', 3600],
     ['minute', 60],
   ] as const) {
-    if (Math.abs(sec) >= value) return relativeFormat[zh ? 'zh' : 'en'].format(Math.trunc(sec / value), unit)
+    if (Math.abs(sec) >= value) return formats(locale).relative.format(Math.trunc(sec / value), unit)
   }
-  return zh ? '刚刚' : 'just now'
+  return translate(locale, 'just now')
 }

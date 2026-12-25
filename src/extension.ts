@@ -1,3 +1,4 @@
+import { localeFor, translate, type Message } from './i18n'
 import * as v from 'vscode'
 import { randomBytes, createHash } from 'node:crypto'
 import { basename, relative, sep, resolve, dirname, join } from 'node:path'
@@ -22,8 +23,8 @@ interface API {
   onDidOpenRepository: v.Event<NativeRepo>
   onDidCloseRepository: v.Event<NativeRepo>
 }
-const zh = v.env.language.toLowerCase().startsWith('zh')
-const t = (en: string, cn: string) => (zh ? cn : en)
+const locale = localeFor(v.env.language)
+const t = (message: Message, ...args: (string | number)[]) => translate(locale, message, ...args)
 const error = (e: unknown) => (e instanceof Error ? e.message : String(e))
 // Git for Windows reports long directory names even when the workspace was
 // opened via an 8.3 alias. Expand directories only, never follow a file symlink.
@@ -45,7 +46,7 @@ const keyOf = (path: string) =>
 const command = 'gitflow.'
 const here = (cwd: string, file: string) => relative(cwd, file).split(sep).join('/')
 const trust = () => {
-  if (!v.workspace.isTrusted) throw Error(t('Trust the workspace to run Git.', '请先信任工作区再使用 Git。'))
+  if (!v.workspace.isTrusted) throw Error(t('Trust the workspace to run Git.'))
 }
 
 export function activate(context: v.ExtensionContext) {
@@ -107,7 +108,7 @@ export function activate(context: v.ExtensionContext) {
   const send = (res: Response, id = 0) => panel?.webview.postMessage({ id, res })
   const remember = (path: string) => {
     const key = keyOf(path)
-    if (!repos.has(key)) repos.set(key, new Git(directory(path), api?.git.path, zh))
+    if (!repos.has(key)) repos.set(key, new Git(directory(path), api?.git.path, locale))
     return key
   }
   function locate(uri: v.Uri) {
@@ -118,7 +119,7 @@ export function activate(context: v.ExtensionContext) {
         return p !== '..' && !p.startsWith('../') && !/^[A-Za-z]:/.test(p)
       })
       .sort((a, b) => b[1].cwd.length - a[1].cwd.length)[0]
-    if (!entry) throw Error(t('Open a file in a Git repository.', '请打开 Git 仓库内的文件。'))
+    if (!entry) throw Error(t('Open a file in a Git repository.'))
     return { repo: entry[0], g: entry[1], path: here(entry[1].cwd, file) }
   }
   async function discover() {
@@ -128,7 +129,7 @@ export function activate(context: v.ExtensionContext) {
     for (const dir of v.workspace.workspaceFolders ?? []) {
       if (dir.uri.scheme !== 'file' || repos.has(keyOf(dir.uri.fsPath))) continue
       try {
-        remember(await new Git(dir.uri.fsPath, api?.git.path, zh).line(['rev-parse', '--show-toplevel']))
+        remember(await new Git(dir.uri.fsPath, api?.git.path, locale).line(['rev-parse', '--show-toplevel']))
       } catch (e) {
         if (!error(e).includes('not a git repository')) throw e
       }
@@ -139,7 +140,7 @@ export function activate(context: v.ExtensionContext) {
     await discover()
     if (panel !== owner) return
     send(
-      { type: 'init', zh, repos: [...repos].map(([key, g]) => ({ key, name: basename(g.cwd) })), target },
+      { type: 'init', locale, repos: [...repos].map(([key, g]) => ({ key, name: basename(g.cwd) })), target },
       id
     )
   }
@@ -162,17 +163,14 @@ export function activate(context: v.ExtensionContext) {
       })
       const fetch = async () => {
         const text = rev ? await g.run(['cat-file', 'blob', rev + ':' + file], { max: 8000000, signal }) : ''
-        if (text.includes('\0')) throw Error(t('Binary content', '二进制文件'))
+        if (text.includes('\0')) throw Error(t('Binary content'))
         return text
       }
       if (docs.size >= 50) docs.delete(docs.keys().next().value!)
       docs.set(uri.toString(), fetch)
       return uri
     }
-    if (f.submodule || f.add < 0)
-      throw Error(
-        t('Use the in-panel patch for submodules or binary files.', '请在检查区查看子模块或二进制补丁。')
-      )
+    if (f.submodule || f.add < 0) throw Error(t('Use the in-panel patch for submodules or binary files.'))
     const left = blob(f.status === 'A' ? null : f.base, f.old, 'left')
     const right = blob(f.status === 'D' ? null : f.tip, f.path, 'right')
     signal.throwIfAborted()
@@ -216,7 +214,7 @@ export function activate(context: v.ExtensionContext) {
         return
       }
       const g = repos.get(root)
-      if (!g) throw Error(t('Repository closed', '仓库已关闭'))
+      if (!g) throw Error(t('Repository closed'))
       if (req.op === 'meta') {
         const meta = await initialMetadata(g, signal)
         signal.throwIfAborted()
@@ -226,7 +224,7 @@ export function activate(context: v.ExtensionContext) {
         return emit({ type: 'meta', meta })
       }
       const m = states.get(root)
-      if (!m || activeInspection?.root !== root) throw Error(t('Refresh repository', '请刷新仓库'))
+      if (!m || activeInspection?.root !== root) throw Error(t('Refresh repository'))
       const inspection = activeInspection.session
       switch (req.op) {
         case 'authors':
@@ -241,8 +239,7 @@ export function activate(context: v.ExtensionContext) {
         }
         case 'diff':
         case 'editor': {
-          if (!files.has(root + changeKey(req.file)))
-            throw Error(t('Reselect the commit.', '请重新选择提交。'))
+          if (!files.has(root + changeKey(req.file))) throw Error(t('Reselect the commit.'))
           if (req.op === 'diff')
             return emit({ type: 'diff', ...(await inspection.diff(req.file, req.ignore, req.large, signal)) })
           await editor(g, req.file, signal)
@@ -250,11 +247,11 @@ export function activate(context: v.ExtensionContext) {
         }
         case 'copy':
           await v.env.clipboard.writeText(req.text)
-          return emit({ type: 'notice', text: t('Copied', '已复制'), refresh: false })
+          return emit({ type: 'notice', text: t('Copied'), refresh: false })
         case 'patch': {
           const uri = await v.window.showSaveDialog({
             defaultUri: v.Uri.file(g.cwd + '/changes.patch'),
-            filters: { Patch: ['patch'] },
+            filters: { [t('Patch')]: ['patch'] },
           })
           if (uri) await v.workspace.fs.writeFile(uri, await patch(g, req.ids, signal))
           break
@@ -263,20 +260,20 @@ export function activate(context: v.ExtensionContext) {
           return emit({ type: 'plan', plan: await manager(root, g).preview(req.action, req.ids, signal) })
         case 'apply': {
           const op = manager(root, g)
-          const label = t('Proceed', '继续')
+          const label = t('Proceed')
           const ok = await v.window.showWarningMessage(
-            t('Apply the reviewed Git operation in ', '在此仓库执行刚才预览的 Git 操作：') + g.cwd + '?',
+            t('Apply the reviewed Git operation in {0}?', g.cwd),
             { modal: true },
             label
           )
-          if (ok !== label) return emit({ type: 'notice', text: t('Cancelled', '已取消'), refresh: false })
+          if (ok !== label) return emit({ type: 'notice', text: t('Cancelled'), refresh: false })
           signal.throwIfAborted()
           trust()
           try {
             const b = await v.window.withProgress(
               {
                 location: v.ProgressLocation.Notification,
-                title: 'Git Flow · ' + t('Updating branch', '更新分支'),
+                title: 'Git Flow · ' + t('Updating branch'),
               },
               () => op.execute(req.token, req.message)
             )
@@ -285,15 +282,9 @@ export function activate(context: v.ExtensionContext) {
           } catch (e) {
             const record = op.ledger.read()[0]
             if (record && (await op.pending(record))) {
-              const label = t('Manage conflicts', '处理冲突')
+              const label = t('Manage conflicts')
               void v.window
-                .showWarningMessage(
-                  t(
-                    'Git paused. Resolve and stage conflicts before continuing.',
-                    'Git 已暂停。请解决冲突并暂存后继续。'
-                  ),
-                  label
-                )
+                .showWarningMessage(t('Git paused. Resolve and stage conflicts before continuing.'), label)
                 .then((s) => {
                   if (s === label) void recover(root)
                 })
@@ -355,7 +346,7 @@ export function activate(context: v.ExtensionContext) {
     })
     w.html =
       '<!DOCTYPE html><html lang="' +
-      (zh ? 'zh-CN' : 'en') +
+      locale +
       '"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; font-src ' +
       w.cspSource +
       '; style-src ' +
@@ -393,19 +384,24 @@ export function activate(context: v.ExtensionContext) {
     const op = manager(root, g)
     const entries = op.ledger.read()
     if (!entries.length) {
-      void v.window.showInformationMessage(
-        t('No Git Flow backups in this workspace.', '此工作区还没有 Git Flow 备份。')
-      )
+      void v.window.showInformationMessage(t('No Git Flow backups in this workspace.'))
       return
+    }
+    const phases: Record<Backup['phase'], string> = {
+      pending: t('Pending'),
+      done: t('Completed'),
+      aborted: t('Aborted'),
+      failed: t('Failed'),
+      restored: t('Restored'),
     }
     const pick = await v.window.showQuickPick(
       entries.map((b) => ({
-        label: b.branch + ' · ' + b.action + ' · ' + b.phase,
+        label: b.branch + ' · ' + b.action + ' · ' + phases[b.phase],
         description: b.before.slice(0, 10) + (b.after ? ' → ' + b.after.slice(0, 10) : ''),
         detail: b.ref,
         b,
       })),
-      { title: t('Recovery & backups', '恢复与备份') }
+      { title: t('Recovery & backups') }
     )
     if (!pick) return
     const b = pick.b
@@ -416,16 +412,14 @@ export function activate(context: v.ExtensionContext) {
         ? (['restore'] as const)
         : ([] as const)
     if (!choices.length) {
-      void v.window.showInformationMessage(
-        t('No active operation. Backup retained at ', '没有可继续的操作。已保留备份 ') + b.ref
-      )
+      void v.window.showInformationMessage(t('No active operation. Backup retained at {0}', b.ref))
       return
     }
     const labels = {
-      conflicts: t('Open unresolved files', '打开冲突文件'),
-      continue: t('Continue', '继续'),
-      abort: t('Abort and discard conflict resolutions', '中止并放弃本次冲突解决'),
-      restore: t('Restore original HEAD', '恢复原 HEAD'),
+      conflicts: t('Open unresolved files'),
+      continue: t('Continue'),
+      abort: t('Abort and discard conflict resolutions'),
+      restore: t('Restore original HEAD'),
     }
     const answer = await v.window.showQuickPick(
       choices.map((mode) => ({ mode, label: labels[mode] })),
@@ -500,10 +494,10 @@ export function activate(context: v.ExtensionContext) {
     const doc = ed.document,
       ln = ed.selection.active.line + 1,
       version = doc.version
-    if (doc.isDirty) throw Error(t('Save the file before tracing this line.', '请保存后再定位此行。'))
+    if (doc.isDirty) throw Error(t('Save the file before tracing this line.'))
     if (doc.lineCount > 150000 || doc.offsetAt(doc.lineAt(doc.lineCount - 1).range.end) > 6000000)
-      throw Error(t('File too large for line attribution.', '文件过大，已停用行级定位。'))
-    if (!doc.lineAt(ln - 1).text.trim()) throw Error(t('Choose a non-blank line.', '请选中非空白行。'))
+      throw Error(t('File too large for line attribution.'))
+    if (!doc.lineAt(ln - 1).text.trim()) throw Error(t('Choose a non-blank line.'))
     const { path, repo, g } = locate(doc.uri)
     const file = doc.uri.toString()
     if (!cache || cache.file !== file || cache.version !== version || cache.first > ln || cache.last < ln) {
@@ -521,7 +515,7 @@ export function activate(context: v.ExtensionContext) {
       ed.selection.active.line !== ln - 1 ||
       ed !== v.window.activeTextEditor
     )
-      throw Error(t('Line is uncommitted or changed.', '此行尚未提交或已更改。'))
+      throw Error(t('Line is uncommitted or changed.'))
     return { item, repo, ln }
   }
   function schedule() {
@@ -538,9 +532,7 @@ export function activate(context: v.ExtensionContext) {
         if (ctl.signal.aborted) return
         const hover = new v.MarkdownString()
         hover.appendText(item.author + ' · ' + item.title + '\n\n')
-        hover.appendMarkdown(
-          '[' + t('Show in commit graph', '在提交图中查看此行') + '](command:gitflow.line)'
-        )
+        hover.appendMarkdown('[' + t('Show in commit graph') + '](command:gitflow.line)')
         hover.isTrusted = { enabledCommands: ['gitflow.line'] }
         hoverInfo = { uri: ed.document.uri.toString(), line: ln - 1, hover }
         const end = ed.document.lineAt(ln - 1).range.end
@@ -549,7 +541,7 @@ export function activate(context: v.ExtensionContext) {
             range: new v.Range(end, end),
             renderOptions: {
               after: {
-                contentText: item.author + ' · ' + ago(item.date, zh) + ' · ' + item.title.slice(0, 120),
+                contentText: item.author + ' · ' + ago(item.date, locale) + ' · ' + item.title.slice(0, 120),
               },
             },
           },

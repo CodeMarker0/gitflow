@@ -54,7 +54,7 @@ function revisions(g: Git, m: Meta, branches: string[], scope: string) {
       continue
     }
     const refs = m.refs.filter((r) => r.name === n || 'refs/' + r.kind + '/' + r.name === n)
-    if (!refs.length) throw Error(g.t('Unknown ref', '未找到引用') + ' · ' + n)
+    if (!refs.length) throw Error(g.t('Unknown ref') + ' · ' + n)
     refs.forEach((r) => ids.add(r.id))
   }
   return [...ids]
@@ -67,12 +67,12 @@ export async function history(
   signal: AbortSignal,
   emit: (v: Extract<Response, { type: 'rows' }>) => void
 ) {
-  const terms = parse(req.query, g.zh)
+  const terms = parse(req.query, g.locale)
   const values = (key: Term['key']) => terms.filter((t) => t.key === key).map((t) => t.value)
   const paths = values('path'),
     authors = values('author').map((x) => x.toLowerCase()),
     me = values('me').length > 0
-  if (me && !m.me) throw Error(g.t('Configure Git user.email for @me', '请配置 Git user.email 以使用 @me'))
+  if (me && !m.me) throw Error(g.t('Configure Git user.email for @me'))
   const shas = values('sha').map((x) => x.toLowerCase())
   const words = values('text').map((x) => x.toLowerCase())
   const after = values('after').map((d) => +new Date(d + 'T00:00:00')),

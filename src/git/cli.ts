@@ -1,3 +1,4 @@
+import { translate, type Locale, type Message } from '../i18n'
 import { spawn } from 'node:child_process'
 import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -13,13 +14,13 @@ export class GitError extends Error {
 export class TooLarge extends Error {}
 let running = 0
 const queue = new Set<() => void>()
-async function slot(signal?: AbortSignal) {
+async function slot(locale: Locale, signal?: AbortSignal) {
   signal?.throwIfAborted()
   if (running < 6) {
     running++
     return
   }
-  if (queue.size > 100) throw Error('Git queue full')
+  if (queue.size > 100) throw Error(translate(locale, 'Git queue full'))
   await new Promise<void>((done, reject) => {
     const cancel = () => {
       queue.delete(begin)
@@ -53,13 +54,13 @@ export class Git {
   constructor(
     public cwd: string,
     public bin = 'git',
-    public zh = false
+    public locale: Locale = 'en'
   ) {}
-  t(en: string, cn: string) {
-    return this.zh ? cn : en
+  t(message: Message, ...args: (string | number)[]) {
+    return translate(this.locale, message, ...args)
   }
   async *stream(args: string[], opt: Options = {}) {
-    await slot(opt.signal)
+    await slot(this.locale, opt.signal)
     try {
       opt.signal?.throwIfAborted()
       const env: NodeJS.ProcessEnv = {
@@ -118,15 +119,10 @@ export class Git {
         opt.signal?.throwIfAborted()
         if (error)
           throw Error(
-            this.t(
-              'Cannot start Git. Check git.path and repository permissions.',
-              '无法启动 Git，请检查 git.path 与仓库权限。'
-            ) +
-              ' ' +
-              error.message
+            this.t('Cannot start Git. Check git.path and repository permissions.') + ' ' + error.message
           )
         if (code !== 0 && !opt.ok?.includes(code))
-          throw new GitError(stderr.trim() || 'Git exit ' + code, code)
+          throw new GitError(stderr.trim() || this.t('Git exited with code {0}', code), code)
       } finally {
         opt.signal?.removeEventListener('abort', cancel)
         cancel()
@@ -142,9 +138,7 @@ export class Git {
     for await (const chunk of this.stream(args, opt)) {
       size += chunk.length
       if (size > (opt.max ?? 32 * 1024 * 1024))
-        throw new TooLarge(
-          this.t('Output exceeds the size limit. Narrow the selection.', '内容过大，请缩小选择范围。')
-        )
+        throw new TooLarge(this.t('Output exceeds the size limit. Narrow the selection.'))
       chunks.push(chunk)
     }
     return Buffer.concat(chunks, size)
@@ -158,7 +152,7 @@ export class Git {
   async checkRoot() {
     const root = await this.line(['rev-parse', '--show-toplevel'])
     if ((await realpath(resolve(root))) !== (await realpath(this.cwd)))
-      throw Error(this.t('Repository root changed', '仓库根目录已变更'))
+      throw Error(this.t('Repository root changed'))
   }
   async *records(args: string[], count: number, signal?: AbortSignal) {
     // Keep slices while a field spans chunks. Concatenating the entire previous
@@ -171,7 +165,7 @@ export class Git {
       while (start < chunk.length) {
         const end = chunk.indexOf(0, start)
         size += (end === -1 ? chunk.length : end) - start
-        if (size > 16000000) throw new TooLarge('Git record exceeds 16 MB')
+        if (size > 16000000) throw new TooLarge(this.t('Git record exceeds 16 MB'))
         if (end === -1) {
           fragments.push(chunk.subarray(start))
           break
@@ -190,6 +184,6 @@ export class Git {
         }
       }
     }
-    if (fields.length || size) throw Error('Incomplete Git record')
+    if (fields.length || size) throw Error(this.t('Incomplete Git record'))
   }
 }

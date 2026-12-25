@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import type { Commit, Meta, Ref as GitRef } from '../src/protocol'
 import { calendar, relative } from '../src/time'
-import { short, zh, t, type Row, type Prefs } from './client'
+import { short, locale, t, type Row, type Prefs } from './client'
 const p = defineProps<{
   rows: Row[]
   version: number
@@ -240,25 +240,25 @@ function refTitle(id: string) {
     .join('\n')
 }
 function when(c: Commit) {
-  return p.compact ? calendar(c.date, zh.value) : relative(c.date, zh.value)
+  return p.compact ? calendar(c.date, locale.value) : relative(c.date, locale.value)
 }
 </script>
 <template>
   <div class="history" :style="{ '--cols': cols, '--row': size + 'px' }">
     <div class="grid head" :class="{ covered: selected.size > 1 }">
       <span v-if="!flat" class="graphcol"
-        >{{ t('Graph', '提交图')
+        >{{ t('Graph')
         }}<Split
           v-if="!compact"
           v-model="prefs.graph"
           :min="72"
           :max="260"
           :reset="104"
-          :label="t('Graph width', '图宽')"
+          :label="t('Graph width')"
       /></span>
-      <span class="subject">{{ t('Commit message', '提交信息') }}</span>
+      <span class="subject">{{ t('Commit message') }}</span>
       <span v-if="author" class="author"
-        >{{ t('Author', '作者')
+        >{{ t('Author')
         }}<Split
           v-if="!compact"
           v-model="prefs.author"
@@ -266,10 +266,10 @@ function when(c: Commit) {
           :min="86"
           :max="240"
           :reset="140"
-          :label="t('Author width', '作者列宽')"
+          :label="t('Author width')"
       /></span>
       <span v-if="date" class="date"
-        >{{ t('Date', '时间')
+        >{{ t('Date')
         }}<Split
           v-if="!compact"
           v-model="prefs.date"
@@ -277,16 +277,10 @@ function when(c: Commit) {
           :min="80"
           :max="190"
           :reset="108"
-          :label="t('Date width', '时间列宽')"
+          :label="t('Date width')"
       /></span>
       <span v-if="sha" class="sha"
-        >SHA<Split
-          v-model="prefs.sha"
-          :size="-1"
-          :min="84"
-          :max="150"
-          :reset="96"
-          :label="t('SHA width', 'SHA 列宽')"
+        >SHA<Split v-model="prefs.sha" :size="-1" :min="84" :max="150" :reset="96" :label="t('SHA width')"
       /></span>
     </div>
     <div class="stage">
@@ -295,7 +289,7 @@ function when(c: Commit) {
         class="scroll"
         role="listbox"
         aria-multiselectable="true"
-        :aria-label="t('History', '历史')"
+        :aria-label="t('History')"
         tabindex="0"
         :aria-activedescendant="selectedIndex >= 0 ? 'row' + selectedIndex : undefined"
         @scroll.passive="scrollChanged"
@@ -311,7 +305,7 @@ function when(c: Commit) {
               :id="'row' + (i + first)"
               role="option"
               :aria-selected="selected.has(c.id)"
-              :aria-label="[c.title, c.author, c.date, c.id, t('Parents', '父提交'), ...c.parents].join(' ')"
+              :aria-label="[c.title, c.author, c.date, c.id, t('Parents'), ...c.parents].join(' ')"
               class="grid commit"
               :class="{
                 selected: selected.has(c.id),
@@ -331,7 +325,7 @@ function when(c: Commit) {
                 <button
                   v-if="c.parents.length > 1 && !flat"
                   class="icon fold"
-                  :title="folded.has(c.id) ? t('Expand merge', '展开合并') : t('Fold merge', '折叠合并')"
+                  :title="folded.has(c.id) ? t('Expand merge') : t('Fold merge')"
                   @click.stop="emit('fold', c.id)"
                 >
                   <Icon :name="folded.has(c.id) ? 'chevron-right' : 'chevron-down'" />
@@ -361,9 +355,7 @@ function when(c: Commit) {
                     >+{{ labels.get(c.id)!.length - (small ? 1 : 2) }}</span
                   >
                 </template>
-                <span class="ellipsis msg" :title="c.title">{{
-                  c.title || t('(empty message)', '（空消息）')
-                }}</span>
+                <span class="ellipsis msg" :title="c.title">{{ c.title || t('(empty message)') }}</span>
               </span>
               <span v-if="author" class="author ellipsis" :title="c.author + ' <' + c.email + '>'">{{
                 c.author
@@ -374,19 +366,15 @@ function when(c: Commit) {
                 <button
                   v-if="flat"
                   class="icon"
-                  :title="t('Show in full graph', '在完整图中定位')"
+                  :title="t('Show in full graph')"
                   @click.stop="emit('locate', c.id)"
                 >
                   <Icon name="target" />
                 </button>
-                <button class="icon" :title="t('Copy SHA', '复制 SHA')" @click.stop="emit('copy', c.id)">
+                <button class="icon" :title="t('Copy SHA')" @click.stop="emit('copy', c.id)">
                   <Icon name="copy" />
                 </button>
-                <button
-                  class="icon"
-                  :title="t('More actions', '更多操作')"
-                  @click.stop="emit('menu', $event, c)"
-                >
+                <button class="icon" :title="t('More actions')" @click.stop="emit('menu', $event, c)">
                   <Icon name="ellipsis" />
                 </button>
               </div>

@@ -93,16 +93,14 @@ const area = computed(() => (side.value ? available.value : height.value - 40 - 
 const compact = computed(() => (side.value ? available.value * prefs.value.ratio : available.value) < 960)
 const scopeLabel = computed(() =>
   scope.value === 'all'
-    ? t('All branches', '全部分支')
+    ? t('All branches')
     : scope.value === 'current'
-      ? t('Current branch', '当前分支')
+      ? t('Current branch')
       : scope.value.replace(/^refs\/[^/]+\//, '')
 )
 const groups = computed(() =>
   ['favorites', 'heads', 'remotes', 'tags'].map((kind, i) => ({
-    label: [t('Favorites', '收藏'), t('Local branches', '本地分支'), t('Remotes', '远端'), t('Tags', '标签')][
-      i
-    ],
+    label: [t('Favorites'), t('Local branches'), t('Remotes'), t('Tags')][i],
     items:
       meta.value?.refs.filter(
         (r) =>
@@ -299,20 +297,15 @@ onUnmounted(() => {
       <button
         class="icon"
         :class="{ on: nav }"
-        :title="t('Branch navigator', '分支导航')"
+        :title="t('Branch navigator')"
         :disabled="!meta"
         @click="small ? show('scope', $event) : (prefs.nav = !prefs.nav)"
       >
         <Icon name="layout-sidebar-left" />
       </button>
-      <button
-        class="repo"
-        aria-haspopup="menu"
-        :title="t('Switch repository', '切换仓库')"
-        @click="show('repo', $event)"
-      >
+      <button class="repo" aria-haspopup="menu" :title="t('Switch repository')" @click="show('repo', $event)">
         <Icon name="repo" /><span class="ellipsis">{{
-          repos.find((r) => r.key === root)?.name || t('Repository', '仓库')
+          repos.find((r) => r.key === root)?.name || t('Repository')
         }}</span
         ><Icon name="chevron-down" />
       </button>
@@ -321,44 +314,27 @@ onUnmounted(() => {
         <Icon name="git-branch" /><span class="ellipsis">{{ scopeLabel }}</span
         ><Icon name="chevron-down" />
       </button>
-      <span
-        v-if="meta?.shallow"
-        class="warning"
-        :title="t('Only locally available commits are shown', '仅显示本地已获取的历史')"
-        >{{ t('Shallow', '浅克隆') }}</span
-      >
+      <span v-if="meta?.shallow" class="warning" :title="t('Only locally available commits are shown')">{{
+        t('Shallow')
+      }}</span>
       <div class="search bar" :class="{ invalid: syntax }">
         <Icon name="search" />
         <input
           ref="bar"
           v-model="input"
           spellcheck="false"
-          :aria-label="t('Search history', '搜索历史')"
-          :placeholder="
-            small
-              ? t('Search', '搜索')
-              : t('Search commits, author, path or SHA', '搜索提交信息、作者、路径或 SHA')
-          "
+          :aria-label="t('Search history')"
+          :placeholder="small ? t('Search') : t('Search commits, author, path or SHA')"
           @input="type"
           @keydown.enter.prevent="find && input === query ? step($event.shiftKey ? -1 : 1) : submit()"
           @keydown.down.prevent="focusFirst"
         />
         <kbd v-if="!input && !compact">{{ mac ? '⌘ F' : 'Ctrl F' }}</kbd>
-        <button
-          v-if="input"
-          class="icon"
-          :title="t('Clear search (Esc)', '清空搜索 (Esc)')"
-          @click="submit('')"
-        >
+        <button v-if="input" class="icon" :title="t('Clear search (Esc)')" @click="submit('')">
           <Icon name="close" />
         </button>
-        <button
-          class="mode"
-          :class="{ on: find }"
-          :title="t('Switch between Filter and Find', '切换筛选与查找')"
-          @click="mode"
-        >
-          {{ find ? t('Find', '查找') : t('Filter', '筛选') }}<Icon name="arrow-swap" />
+        <button class="mode" :class="{ on: find }" :title="t('Switch between Filter and Find')" @click="mode">
+          {{ find ? t('Find') : t('Filter') }}<Icon name="arrow-swap" />
         </button>
         <div v-if="syntax" role="alert" class="syntax">{{ syntax }}</div>
       </div>
@@ -366,27 +342,22 @@ onUnmounted(() => {
         class="icon"
         :class="{ on: menu === 'filter' || query }"
         aria-haspopup="dialog"
-        :title="t('Filters', '筛选条件')"
+        :title="t('Filters')"
         @click="show('filter', $event)"
       >
         <Icon name="filter" />
       </button>
-      <button class="icon" :title="t('Refresh', '刷新')" @click="refresh"><Icon name="refresh" /></button>
-      <button class="icon" aria-haspopup="menu" :title="t('Layout', '布局')" @click="show('layout', $event)">
+      <button class="icon" :title="t('Refresh')" @click="refresh"><Icon name="refresh" /></button>
+      <button class="icon" aria-haspopup="menu" :title="t('Layout')" @click="show('layout', $event)">
         <Icon name="layout" />
       </button>
-      <button
-        class="icon"
-        aria-haspopup="menu"
-        :title="t('More actions', '更多操作')"
-        @click="show('more', $event)"
-      >
+      <button class="icon" aria-haspopup="menu" :title="t('More actions')" @click="show('more', $event)">
         <Icon name="ellipsis" />
       </button>
     </header>
     <div v-if="query" class="conditions bar">
       <button v-if="showBack" class="back" @click="back">
-        <Icon name="arrow-left" />{{ t('Back to results', '返回搜索结果') }}
+        <Icon name="arrow-left" />{{ t('Back to results') }}
       </button>
       <div class="chips fill">
         <button
@@ -406,39 +377,32 @@ onUnmounted(() => {
           <span class="ellipsis">{{ serialize(term) }}</span><Icon name="close" />
         </button>
       </div>
-      <span role="status"
-        >{{ searching ? t('Found ', '已找到 ') : '' }}{{ hits.length
-        }}{{
-          searching
-            ? t(' · searching…', ' 条，仍在搜索…')
-            : t(hits.length === 1 ? ' result' : ' results', ' 条结果')
-        }}</span
-      >
+      <span role="status">{{
+        searching
+          ? t('Found {0} · searching…', hits.length)
+          : t(hits.length === 1 ? '{0} result' : '{0} results', hits.length)
+      }}</span>
       <template v-if="find"
-        ><button class="icon" :title="t('Previous match', '上一项')" @click="step(-1)">
+        ><button class="icon" :title="t('Previous match')" @click="step(-1)">
           <Icon name="arrow-up" /></button
-        ><button class="icon" :title="t('Next match', '下一项')" @click="step(1)">
+        ><button class="icon" :title="t('Next match')" @click="step(1)">
           <Icon name="arrow-down" /></button
       ></template>
-      <button class="link" @click="submit('')">{{ t('Clear all', '清除全部') }}</button>
+      <button class="link" @click="submit('')">{{ t('Clear all') }}</button>
     </div>
     <div v-if="progress" class="progress"></div>
     <div v-if="error || !meta" class="empty">
       <template v-if="!busy">
         <Icon :name="error ? 'warning' : 'repo'" />
-        <strong>{{
-          error ? t('Unable to read history', '无法读取提交历史') : t('No Git repository', '没有 Git 仓库')
-        }}</strong>
-        <span>{{
-          error || t('Open a folder containing a Git repository.', '请打开包含 Git 仓库的文件夹。')
-        }}</span>
-        <button class="primary" @click="refresh">{{ t('Retry', '重试') }}</button>
+        <strong>{{ error ? t('Unable to read history') : t('No Git repository') }}</strong>
+        <span>{{ error || t('Open a folder containing a Git repository.') }}</span>
+        <button class="primary" @click="refresh">{{ t('Retry') }}</button>
       </template>
     </div>
     <div v-else class="workspace">
       <template v-if="nav">
         <aside :style="{ width: prefs.navWidth + 'px' }">
-          <input v-model="refFilter" :placeholder="t('Find references', '查找引用')" />
+          <input v-model="refFilter" :placeholder="t('Find references')" />
           <template v-for="g in groups" :key="g.label">
             <template v-if="g.items.length">
               <div class="caption">{{ g.label }}</div>
@@ -450,7 +414,7 @@ onUnmounted(() => {
                 </button>
                 <button
                   class="icon"
-                  :title="t('Prioritize lane', '固定轨道优先级')"
+                  :title="t('Prioritize lane')"
                   :class="{ on: prefs.pins.includes(r.name) }"
                   @click="
                     () => {
@@ -461,24 +425,14 @@ onUnmounted(() => {
                 >
                   <Icon name="pin" />
                 </button>
-                <button
-                  class="icon"
-                  :title="t('Favorite', '收藏')"
-                  @click="toggleOption(prefs.favorites, r.name)"
-                >
+                <button class="icon" :title="t('Favorite')" @click="toggleOption(prefs.favorites, r.name)">
                   <Icon :name="prefs.favorites.includes(r.name) ? 'star-full' : 'star-empty'" />
                 </button>
               </div>
             </template>
           </template>
         </aside>
-        <Split
-          v-model="prefs.navWidth"
-          :min="150"
-          :max="340"
-          :reset="190"
-          :label="t('Navigator width', '导航宽度')"
-        />
+        <Split v-model="prefs.navWidth" :min="150" :max="340" :reset="190" :label="t('Navigator width')" />
       </template>
       <div class="panes" :class="{ side }">
         <div
@@ -510,38 +464,34 @@ onUnmounted(() => {
           >
             <div v-if="!rows.length && !busy && !searching" class="empty">
               <Icon :name="query ? 'search' : 'git-commit'" />
-              <strong>{{
-                query ? t('No matching commits', '未找到匹配提交') : t('No commits here yet', '暂无提交')
-              }}</strong>
+              <strong>{{ query ? t('No matching commits') : t('No commits here yet') }}</strong>
               <span>{{
                 query
-                  ? t('Try a shorter message or remove a filter.', '请缩短关键词或移除部分条件。')
-                  : t('Create your first commit, then refresh.', '创建首次提交后刷新。')
+                  ? t('Try a shorter message or remove a filter.')
+                  : t('Create your first commit, then refresh.')
               }}</span>
               <button v-if="query" class="link" @click="submit('')">
-                {{ t('Clear filters', '清除筛选') }}
+                {{ t('Clear filters') }}
               </button>
             </div>
           </History>
           <div v-if="ids.length > 1" class="multi bar">
             <span
-              >{{ ids.length }}{{ t(' selected', ' 条已选')
-              }}<span v-if="data">
-                · {{ count }}{{ t(count === 1 ? ' file' : ' files', ' 个文件') }}</span
-              ></span
+              >{{ t('{0} selected', ids.length)
+              }}<span v-if="data"> · {{ t(count === 1 ? '{0} file' : '{0} files', count) }}</span></span
             >
-            <button class="icon" :title="t('Copy SHAs', '复制 SHA 列表')" @click="copy(ids.join('\n'))">
+            <button class="icon" :title="t('Copy SHAs')" @click="copy(ids.join('\n'))">
               <Icon name="copy" />
             </button>
             <button
               class="icon"
               :disabled="!data"
-              :title="t('Copy messages', '复制提交信息')"
+              :title="t('Copy messages')"
               @click="copy(data!.messages.join('\n\n'))"
             >
               <Icon name="comment" />
             </button>
-            <button class="icon" :title="t('Export patch', '导出补丁')" @click="call({ op: 'patch', ids })">
+            <button class="icon" :title="t('Export patch')" @click="call({ op: 'patch', ids })">
               <Icon name="export" />
             </button>
             <button
@@ -563,7 +513,7 @@ onUnmounted(() => {
           :reset="0.6"
           :size="area"
           :horizontal="!side"
-          :label="t('Inspector size', '检查区大小')"
+          :label="t('Inspector size')"
         />
         <Inspector
           v-if="inspecting && ids.length"
@@ -603,13 +553,11 @@ onUnmounted(() => {
         </button></template
       >
       <template v-if="menu === 'scope'">
-        <button @click="scopeTo('all')">
-          <Icon name="git-graph" />{{ t('All branches and tags', '全部分支与标签') }}
-        </button>
+        <button @click="scopeTo('all')"><Icon name="git-graph" />{{ t('All branches and tags') }}</button>
         <button @click="scopeTo('current')">
-          <Icon name="git-branch" />{{ t('Current branch', '当前分支') }} · {{ meta?.branch || 'HEAD' }}
+          <Icon name="git-branch" />{{ t('Current branch') }} · {{ meta?.branch || 'HEAD' }}
         </button>
-        <input v-model="refFilter" :placeholder="t('Find references', '查找引用')" />
+        <input v-model="refFilter" :placeholder="t('Find references')" />
         <template v-for="g in groups.slice(1)" :key="g.label">
           <div v-if="g.items.length" class="caption">{{ g.label }}</div>
           <button v-for="r in g.items" :key="r.name" @click="scopeTo('refs/' + r.kind + '/' + r.name)">
@@ -619,7 +567,7 @@ onUnmounted(() => {
       </template>
       <form v-if="menu === 'filter'" @submit.prevent="apply">
         <label
-          >{{ t('Author or email', '作者或邮箱') }}
+          >{{ t('Author or email') }}
           <div class="bar">
             <input v-model="author" class="fill" list="people" placeholder="Alex Li" /><button
               type="button"
@@ -631,44 +579,35 @@ onUnmounted(() => {
           </div></label
         >
         <datalist id="people"><option v-for="s in authors" :key="s" :value="s" /></datalist>
-        <label>{{ t('File or directory', '文件或目录') }}<input v-model="path" placeholder="src/" /></label>
-        <label
-          >{{ t('Branch or tag', '分支或标签') }}<input v-model="branch" list="branches" placeholder="main"
-        /></label>
+        <label>{{ t('File or directory') }}<input v-model="path" placeholder="src/" /></label>
+        <label>{{ t('Branch or tag') }}<input v-model="branch" list="branches" placeholder="main" /></label>
         <datalist id="branches">
           <option v-for="r in meta?.refs" :key="r.kind + r.name">{{ r.name }}</option>
         </datalist>
         <div class="bar">
-          <label class="fill"
-            >{{ t('From (inclusive)', '开始日期（含）') }}<input v-model="startDay" type="date" /></label
-          ><label class="fill"
-            >{{ t('Until (exclusive)', '结束日期（不含）') }}<input v-model="endDay" type="date"
-          /></label>
+          <label class="fill">{{ t('From (inclusive)') }}<input v-model="startDay" type="date" /></label
+          ><label class="fill">{{ t('Until (exclusive)') }}<input v-model="endDay" type="date" /></label>
         </div>
-        <small>{{ t('Local calendar days', '按本地自然日筛选') }}</small>
-        <label class="check"
-          ><input v-model="noMerge" type="checkbox" />{{ t('Exclude merges', '排除合并提交') }}</label
-        >
-        <button class="primary" type="submit">{{ t('Apply filters', '应用筛选') }}</button>
+        <small>{{ t('Local calendar days') }}</small>
+        <label class="check"><input v-model="noMerge" type="checkbox" />{{ t('Exclude merges') }}</label>
+        <button class="primary" type="submit">{{ t('Apply filters') }}</button>
       </form>
       <template v-if="menu === 'layout'">
-        <label class="check"
-          ><input v-model="prefs.nav" type="checkbox" />{{ t('Branch navigator', '分支导航') }}</label
-        >
+        <label class="check"><input v-model="prefs.nav" type="checkbox" />{{ t('Branch navigator') }}</label>
         <label class="check"
           ><input type="checkbox" :checked="inspecting" @change="inspecting ? close() : open()" />{{
-            t('Inspector', '检查区')
+            t('Inspector')
           }}</label
         >
         <label v-if="width > 1500" class="check"
-          ><input v-model="prefs.side" type="checkbox" />{{ t('Side by side', '左右布局') }}</label
+          ><input v-model="prefs.side" type="checkbox" />{{ t('Side by side') }}</label
         >
         <label class="check"
           ><input v-model="prefs.first" type="checkbox" @change="refresh" />{{
-            t('First parent only', '仅第一父链')
+            t('First parent only')
           }}</label
         >
-        <div class="caption">{{ t('Row height', '行高') }}</div>
+        <div class="caption">{{ t('Row height') }}</div>
         <div class="bar">
           <button
             v-for="n in density"
@@ -680,11 +619,9 @@ onUnmounted(() => {
             {{ n }} px
           </button>
         </div>
-        <div class="caption">{{ t('Columns', '列') }}</div>
+        <div class="caption">{{ t('Columns') }}</div>
         <label v-for="(col, i) in visibleViews" :key="col" class="check"
-          ><input v-model="prefs[col]" type="checkbox" />{{
-            [t('Author', '作者'), t('Date', '日期'), 'SHA'][i]
-          }}</label
+          ><input v-model="prefs[col]" type="checkbox" />{{ [t('Author'), t('Date'), 'SHA'][i] }}</label
         >
       </template>
       <template v-if="menu === 'context' && context">
@@ -696,7 +633,7 @@ onUnmounted(() => {
             }
           "
         >
-          <Icon name="target" />{{ t('Show in full graph', '在完整图中定位') }}
+          <Icon name="target" />{{ t('Show in full graph') }}
         </button>
         <button
           @click="
@@ -706,7 +643,7 @@ onUnmounted(() => {
             }
           "
         >
-          <Icon name="copy" />{{ t('Copy SHA', '复制 SHA') }}
+          <Icon name="copy" />{{ t('Copy SHA') }}
         </button>
         <button
           @click="
@@ -716,7 +653,7 @@ onUnmounted(() => {
             }
           "
         >
-          <Icon name="person" />{{ t('Filter by author', '按作者筛选') }}
+          <Icon name="person" />{{ t('Filter by author') }}
         </button>
       </template>
       <template v-if="menu === 'more' || menu === 'context'">
@@ -729,7 +666,7 @@ onUnmounted(() => {
             }
           "
         >
-          <Icon name="export" />{{ t('Export selected patch', '导出所选补丁') }}
+          <Icon name="export" />{{ t('Export selected patch') }}
         </button>
         <button
           v-for="a in actions"
@@ -742,19 +679,14 @@ onUnmounted(() => {
           }}
           · {{ ids.length }}
         </button>
-        <button @click="manage"><Icon name="history" />{{ t('Recovery & backups', '恢复与备份') }}</button>
+        <button @click="manage"><Icon name="history" />{{ t('Recovery & backups') }}</button>
       </template>
     </div>
     <dialog ref="modal" @cancel.prevent="dismiss">
       <div class="bar modal-head">
         <strong class="fill">{{
-          dialog === 'info' ? t('Commit details', '提交详情') : actionName(action) + t(' preview', ' 预览')
-        }}</strong><button
-          class="icon"
-          :disabled="writing"
-          :title="t('Close (Esc)', '关闭 (Esc)')"
-          @click="dismiss"
-        >
+          dialog === 'info' ? t('Commit details') : t('{0} preview', actionName(action))
+        }}</strong><button class="icon" :disabled="writing" :title="t('Close (Esc)')" @click="dismiss">
           <Icon name="close" />
         </button>
       </div>
@@ -768,13 +700,13 @@ onUnmounted(() => {
         </template>
         <template v-else-if="problem"
           ><p class="error">{{ problem }}</p>
-          <button class="link" @click="manage">{{ t('Recovery & backups', '恢复与备份') }}</button></template
+          <button class="link" @click="manage">{{ t('Recovery & backups') }}</button></template
         >
         <template v-else-if="plan">
           <div class="bar plan-target">
             <Icon name="git-branch" /><strong>{{ plan.branch }}</strong
             ><span class="muted mono">HEAD {{ short(plan.head) }}</span
-            ><span class="fill" />{{ count }}{{ t(count === 1 ? ' file' : ' files', ' 个文件') }}
+            ><span class="fill" />{{ t(count === 1 ? '{0} file' : '{0} files', count) }}
           </div>
           <div class="changes bar">
             <span class="green">+{{ data?.files.reduce((a, f) => a + Math.max(0, f.add), 0) }}</span
@@ -783,7 +715,7 @@ onUnmounted(() => {
               data?.files.map((f) => f.path.split('/').at(-1)).join(' · ')
             }}</span>
           </div>
-          <div class="caption">{{ t('Execution order', '执行顺序') }} · {{ plan.order.length }}</div>
+          <div class="caption">{{ t('Execution order') }} · {{ plan.order.length }}</div>
           <div v-for="id in plan.order" :key="id" class="plan-row bar">
             <span class="mono">{{ short(id) }}</span><span class="ellipsis">{{
               data?.messages[data.order.indexOf(id)]?.split('\n')[0]
@@ -791,46 +723,36 @@ onUnmounted(() => {
           </div>
           <template v-if="action === 'squash'">
             <div v-if="plan.replay.length">
-              {{ t('Replay descendants', '重放后续提交') }} · {{ plan.replay.map(short).join(' → ') }}
+              {{ t('Replay descendants') }} · {{ plan.replay.map(short).join(' → ') }}
             </div>
             <label
-              >{{ t('New commit message', '新提交信息')
-              }}<textarea v-model="message" rows="3" maxlength="100000" />
+              >{{ t('New commit message') }}<textarea v-model="message" rows="3" maxlength="100000" />
             </label>
           </template>
           <p v-if="action === 'squash' && message.length > 100000" class="error">
-            {{ t('Shorten the message to 100,000 characters.', '请将提交信息缩短至 10 万个字符以内。') }}
+            {{ t('Shorten the message to 100,000 characters.') }}
           </p>
           <p class="risk">
             <Icon name="warning" />{{
               action === 'squash'
-                ? t(
-                    'Rewrites local history. Commit IDs will change.',
-                    '将改写本地历史，所选及后续提交的 SHA 会变化。'
-                  )
-                : t(
-                    'Conflicts may pause the operation. Resolve or abort from Recovery.',
-                    '冲突会暂停操作，可从恢复菜单继续或中止。'
-                  )
+                ? t('Rewrites local history. Commit IDs will change.')
+                : t('Conflicts may pause the operation. Resolve or abort from Recovery.')
             }}
           </p>
           <div class="muted">
-            {{ t('Restore from More → Recovery & backups', '可从更多 → 恢复与备份还原') }}<br /><span
-              class="mono"
-              >{{ plan.backup }}</span
-            >
+            {{ t('Restore from More → Recovery & backups') }}<br /><span class="mono">{{ plan.backup }}</span>
           </div>
           <div class="actions bar">
-            <button :disabled="writing" @click="dismiss">{{ t('Cancel', '取消') }}</button><button
+            <button :disabled="writing" @click="dismiss">{{ t('Cancel') }}</button><button
               class="primary"
               :disabled="writing || (action === 'squash' && (!message.trim() || message.length > 100000))"
               @click="run"
             >
-              {{ writing ? t('Working…', '处理中…') : t('Confirm ', '确认 ') + actionName(action) }}
+              {{ writing ? t('Working…') : t('Confirm {0}', actionName(action)) }}
             </button>
           </div>
         </template>
-        <p v-else>{{ t('Checking repository and selection…', '正在检查仓库与选择范围…') }}</p>
+        <p v-else>{{ t('Checking repository and selection…') }}</p>
       </div>
     </dialog>
     <div v-if="toast" class="toast bar" role="status">

@@ -5,8 +5,7 @@ import { oid, type Change, type Review } from '../protocol'
 export type Item = { id: string; parents: string[]; message: string; tree: string }
 export async function items(g: Git, ids: string[], signal?: AbortSignal) {
   const wanted = new Set(ids.map((id) => oid.parse(id)))
-  if (!ids.length || wanted.size !== ids.length || ids.length > 500)
-    throw Error(g.t('Invalid selection', '无效的选择'))
+  if (!ids.length || wanted.size !== ids.length || ids.length > 500) throw Error(g.t('Invalid selection'))
   const found = new Map<string, Item>()
   const text = await g.run(
     ['log', '--no-walk=unsorted', '--no-notes', '-z', '--format=%H%x00%P%x00%T%x00%B', '--stdin'],
@@ -18,7 +17,7 @@ export async function items(g: Git, ids: string[], signal?: AbortSignal) {
     found.set(id, { id, tree, parents: p ? p.split(' ') : [], message: message.trimEnd() })
   }
   if (found.size !== ids.length || ids.some((id) => !found.has(id)))
-    throw Error(g.t('Missing commit. Refresh history.', '提交不存在，请刷新历史。'))
+    throw Error(g.t('Missing commit. Refresh history.'))
   return ids.map((id) => found.get(id)!)
 }
 export function linearOrder(list: Item[]) {
@@ -66,7 +65,7 @@ async function files(g: Git, base: string | null, tip: string, signal?: AbortSig
   while (data[i]) {
     const stat = data[i++],
       m = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(stat)
-    if (!m) throw Error('Invalid numstat')
+    if (!m) throw Error(g.t('Cannot read file statistics from Git.'))
     let path = m[3]
     if (!path) {
       i++
@@ -89,7 +88,7 @@ export async function review(g: Git, ids: string[], parent = 0, signal?: AbortSi
   else {
     for (const c of selected) {
       signal?.throwIfAborted()
-      if (parent >= Math.max(1, c.parents.length)) throw Error('Unknown parent')
+      if (parent >= Math.max(1, c.parents.length)) throw Error(g.t('Unknown parent'))
       filesOut.push(...(await files(g, c.parents[parent] ?? null, c.id, signal)))
     }
   }
@@ -109,7 +108,7 @@ export async function patch(g: Git, ids: string[], signal?: AbortSignal) {
     const base = (chain?.[0] ?? c).parents[0] ?? null
     const buf = await g.bytes([...diffArgs(base, c.id), '-p', '--binary', '--full-index', '--'], { signal })
     size += buf.length
-    if (size > 32000000) throw new TooLarge('Patch > 32 MB')
+    if (size > 32000000) throw new TooLarge(g.t('The patch exceeds 32 MB. Select fewer commits.'))
     output.push(buf)
   }
   return Buffer.concat(output)

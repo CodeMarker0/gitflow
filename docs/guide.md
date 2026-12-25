@@ -1,6 +1,6 @@
 # Git Flow 使用指南
 
-[返回首页](../README.md) · [安装扩展](https://marketplace.visualstudio.com/items?itemName=codemarker0.gitflow-history-graph) · [写入与恢复](#写入与恢复) · [开发与验收](#开发与验收) · [English](#english-quick-start)
+[中文首页](../README.zh-CN.md) · [安装扩展](https://marketplace.visualstudio.com/items?itemName=codemarker0.gitflow-history-graph) · [写入与恢复](#写入与恢复) · [开发与验收](#开发与验收) · [English](guide.en.md)
 
 ## 安装和启动
 
@@ -14,7 +14,9 @@ code --install-extension codemarker0.gitflow-history-graph
 
 打开受信任的 Git 仓库，从命令面板执行 **Git Flow: 打开提交图**，也可以点击源代码管理工具栏中的提交图图标。未受信任的工作区无法运行 Git 命令。
 
-界面跟随 VS Code 的简体中文或英文设置。扩展调用工作区所在环境的 Git，建议使用 Git 2.41 或更高版本。在 WSL 或 SSH 窗口中，请把扩展和 Git 安装到对应的远程环境。扩展无需登录，无遥测，不执行 fetch、推送或后台建索引。
+界面跟随 VS Code 的显示语言。中文语言包使用简体中文，其他语言使用英文。切换时请在命令面板运行 `Configure Display Language`，按提示重新启动 VS Code。提交消息、文件内容和 Git 自身的诊断输出保留原文。
+
+扩展调用工作区所在环境的 Git，建议使用 Git 2.41 或更高版本。在 WSL 或 SSH 窗口中，请把扩展和 Git 安装到对应的远程环境。扩展无需登录，无遥测，不执行 fetch、推送或后台建索引。
 
 ## 搜索提交
 
@@ -117,6 +119,8 @@ npm run test:host -- --installed --memory=100000
 [回归与性能验证](qa-0.1.2.md) · [首版验收记录](acceptance.md) · [发布流程](publishing.md)
 
 ## English quick start
+
+[Full English guide](guide.en.md)
 
 [Install Git Flow](https://marketplace.visualstudio.com/items?itemName=codemarker0.gitflow-history-graph) in VS Code 1.96 or later. Open a trusted Git folder and run **Git Flow: Open Commit Graph**. For WSL or SSH, install the extension and Git in the remote environment.
 

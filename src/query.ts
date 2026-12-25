@@ -1,3 +1,4 @@
+import { translate, type Locale } from './i18n'
 import { pathName } from './protocol'
 export interface Term {
   key: 'author' | 'branch' | 'sha' | 'path' | 'after' | 'before' | 'text' | 'exclude' | 'me'
@@ -13,12 +14,10 @@ export function serialize(t: Term) {
   if (t.key === 'author' && t.value === '@me') return 'author:"@me"'
   return t.key + ':' + quote(t.value)
 }
-export function parse(input: string, zh = false): Term[] {
+export function parse(input: string, locale: Locale = 'en'): Term[] {
   const terms: Term[] = []
   const fail = (s: string): never => {
-    throw Error(
-      (zh ? '无效的搜索条件，请检查字段、日期或引号' : 'Check field, date or closing quote') + ' · ' + s
-    )
+    throw Error(translate(locale, 'Check field, date or closing quote') + ' · ' + s)
   }
   let i = 0
   while (i < input.length) {

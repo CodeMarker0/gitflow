@@ -1,31 +1,31 @@
 # Git Flow
 
-在 VS Code 中浏览 Git 提交图，从一行代码追溯到整次改动。
+Trace a line of code to its commit and review the diff alongside the Git graph in VS Code.
 
-[**安装扩展**](https://marketplace.visualstudio.com/items?itemName=codemarker0.gitflow-history-graph) · [使用指南](docs/guide.md) · [English](docs/guide.md#english-quick-start) · [反馈问题](https://github.com/CodeMarker0/gitflow/issues)
+[**Install**](https://marketplace.visualstudio.com/items?itemName=codemarker0.gitflow-history-graph) · [User guide](docs/guide.en.md) · [简体中文](README.zh-CN.md) · [Issues](https://github.com/CodeMarker0/gitflow/issues)
 
-![选中 main 分支上的 Redis 超时修复，下方同时显示 6 个变更文件和逐行差异](docs/images/history.png)
+![The commit graph with a Redis timeout fix selected on main, its six changed files, and a line-by-line diff](docs/images/history-en.png)
 
-## 查看和整理提交
+## Explore history
 
-打开受信任的 Git 仓库，在命令面板运行 **Git Flow: 打开提交图**。
+Open a trusted Git repository and run **Git Flow: Open Commit Graph** from the Command Palette.
 
-- **追溯代码** · 右键单击已提交的代码，选择「在提交图中查看此行」。
-- **对比改动** · 按住 `Shift` 连选提交，查看净变化。双击文件打开原生差异视图。
-- **整理提交** · Squash、Cherry-pick 和 Revert 均可预览执行顺序，写入前会[自动备份](docs/guide.md#写入与恢复)。
+- **Trace a line.** Right-click a committed line and choose **Show Line in Commit Graph**.
+- **Review a range.** Shift-click to see the combined diff. Double-click a file to open the diff editor.
+- **Organize commits.** Preview Squash, Cherry-pick or Revert. Git Flow [backs up HEAD](docs/guide.en.md#backups-and-recovery) before writing.
 
-## 按作者、目录和关键词搜索
+## Combine search filters
 
-在提交图中按 `Ctrl+F` 或 `⌘F`，查找 Alex Li 在 `internal/` 下与 Redis 相关的提交。
+Press `Ctrl+F` or `⌘F` in the graph. This query finds commits by Alex Li that touched `internal/` and mention Redis.
 
 ```text
 author:"Alex Li" path:internal/ redis
 ```
 
-![浅色主题下的搜索结果，作者、路径和关键词三个条件均可单独移除](docs/images/search.png)
+![Search results in the light theme with separate filters for author, path and message](docs/images/search-en.png)
 
-点击结果行的定位按钮查看完整提交图，按 `Esc` 返回原来的搜索位置。
+Choose **Show in full graph** to see nearby commits. Press `Esc` to return to your place in the results.
 
 ---
 
-VS Code 1.96+ · 本地 Git · 简体中文 / English · 无需登录 · 无遥测
+VS Code 1.96+ · Local Git · English / 简体中文 · No sign-in or telemetry

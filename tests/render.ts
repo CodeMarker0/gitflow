@@ -12,7 +12,7 @@ Object.assign(window, {
       },
       post({ id, req }) {
         if (req.op === 'init')
-          reply({ id, res: { type: 'init', zh: false, repos: [{ key: 'bench', name: 'benchmark' }] } })
+          reply({ id, res: { type: 'init', locale: 'en', repos: [{ key: 'bench', name: 'benchmark' }] } })
         if (req.op === 'meta')
           reply({
             id,

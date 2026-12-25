@@ -114,6 +114,24 @@ async function run() {
     await input.press('Enter')
     await page.waitForSelector('.empty strong')
     await snap('empty')
+    for (const [lang, expected, search, problem, preview] of [
+      ['zh-TW', 'zh-CN', '搜索历史', '无效的搜索条件', 'Squash 预览'],
+      ['ja', 'en', 'Search history', 'Check field', 'Squash preview'],
+    ]) {
+      await load(940, 620, 'lang=' + lang)
+      assert.equal(await page.locator('html').getAttribute('lang'), expected)
+      assert.equal(await input.getAttribute('aria-label'), search)
+      await input.fill('before:2025-13-54')
+      await input.press('Enter')
+      assert.ok((await page.locator('.syntax').innerText()).includes(problem))
+      await input.fill('')
+      await input.press('Enter')
+      await page.locator('#row3').click({ modifiers: ['Shift'] })
+      await page.locator('.multi').getByText('Squash').click()
+      assert.equal((await page.locator('.modal-head strong').innerText()).trim(), preview)
+      await page.waitForSelector('dialog textarea')
+      assert.ok(!(await page.locator('dialog').innerText()).includes('{0}'))
+    }
     await load(900, 650, 'lang=zh')
     await page.locator('#row3').click({ modifiers: ['Shift'] })
     await page.waitForSelector('.multi button:not([disabled])')

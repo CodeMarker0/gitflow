@@ -2,7 +2,7 @@ import { ref, shallowRef, computed, watch, nextTick, triggerRef } from 'vue'
 import type { Commit, Meta, Target, Review, Change, Repo, Response, Bridge } from '../src/protocol'
 import { parse, quote } from '../src/query'
 import { Graph } from '../src/graph'
-import { client, t, zh, defaults, type Row } from './client'
+import { client, t, locale, defaults, type Row } from './client'
 import type History from './History.vue'
 type View = {
   top: number
@@ -40,7 +40,7 @@ export function useHistory(bridge: Bridge) {
     find = ref(false),
     syntax = ref(''),
     showBack = ref(false)
-  const terms = computed(() => parse(query.value, zh.value)),
+  const terms = computed(() => parse(query.value, locale.value)),
     flat = computed(() => !!query.value && !find.value && !showBack.value)
   const list = shallowRef<Row[]>([]),
     hits = shallowRef<Row[]>([]),
@@ -109,7 +109,8 @@ export function useHistory(bridge: Bridge) {
       } else say(r.message)
     }
     if (r.type === 'init') {
-      zh.value = r.zh
+      locale.value = r.locale
+      document.documentElement.lang = r.locale
       repos.value = r.repos
       if (!r.repos.length) {
         rpc.reset()
@@ -170,8 +171,7 @@ export function useHistory(bridge: Bridge) {
         r.data.files.find((f) => f.add >= 0 && !f.submodule && f.add + f.del > 0) ??
         r.data.files[0]
       if (f) preview(f, false, f.path === path ? ln : undefined)
-      if (path && ln && f?.path !== path)
-        say(t('Line could not be mapped to this diff.', '无法将该行对应到此差异。'))
+      if (path && ln && f?.path !== path) say(t('Line could not be mapped to this diff.'))
     })
   }
   function select(index: number, shift = false, toggle = false, open = false, source?: Target) {
@@ -180,7 +180,7 @@ export function useHistory(bridge: Bridge) {
     const next = new Set<string>()
     if (shift) {
       if (Math.abs(anchor - index) >= 500) {
-        say(t('Select up to 500 commits', '最多选择 500 条提交'))
+        say(t('Select up to 500 commits'))
         return
       }
       for (let i = anchor; i !== index; i += Math.sign(index - anchor)) {
@@ -194,7 +194,7 @@ export function useHistory(bridge: Bridge) {
       anchor = index
     }
     if (next.size > 500) {
-      say(t('Select up to 500 commits', '最多选择 500 条提交'))
+      say(t('Select up to 500 commits'))
       return
     }
     selected.value = next
@@ -275,7 +275,7 @@ export function useHistory(bridge: Bridge) {
       return
     }
     if (index < 0) {
-      say(t('Commit outside this history', '提交不在当前历史中'))
+      say(t('Commit outside this history'))
       target = undefined
       return
     }
@@ -453,7 +453,7 @@ export function useHistory(bridge: Bridge) {
     showBack.value = false
     const text = s.trim()
     if (text.length > 8192) {
-      syntax.value = t('Query exceeds 8192 characters', '搜索条件超过 8192 个字符')
+      syntax.value = t('Query exceeds 8192 characters')
       return
     }
     if (!text) {
@@ -467,7 +467,7 @@ export function useHistory(bridge: Bridge) {
       return
     }
     try {
-      parse(text, zh.value)
+      parse(text, locale.value)
     } catch (e) {
       syntax.value = (e as Error).message
       return

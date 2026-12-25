@@ -1,11 +1,12 @@
+import { localeFor, translate } from '../src/i18n'
 import { mount } from './mount'
 import type { Bridge, Change, Commit, Meta, Reply, Response } from '../src/protocol'
 import { parse } from '../src/query'
 const params = new URLSearchParams(location.search)
 const theme = params.get('theme') ?? 'dark'
 document.body.className = 'vscode-' + theme
-const zh = params.get('lang') === 'zh'
-document.documentElement.lang = zh ? 'zh-CN' : 'en'
+const locale = localeFor(params.get('lang') ?? 'en')
+document.documentElement.lang = locale
 const titles = [
   'fix(cache): respect Redis timeout when retrying failed requests',
   'test: cover connection reset during cache warmup',
@@ -123,14 +124,12 @@ const bridge: Bridge = {
     const emit = (res: Response, delay = 8) => setTimeout(() => send({ id, res }), delay)
     switch (req.op) {
       case 'init':
-        return emit({ type: 'init', repos: [{ name: 'atlas-service', key: 'preview' }], zh })
+        return emit({ type: 'init', repos: [{ name: 'atlas-service', key: 'preview' }], locale })
       case 'meta':
         return params.has('error')
           ? emit({
               type: 'error',
-              message: zh
-                ? '没有读取仓库的权限，请检查文件权限。'
-                : 'Permission denied. Check access to the repository.',
+              message: translate(locale, 'Permission denied. Check access to the repository.'),
             })
           : emit({ type: 'meta', meta }, params.has('race') ? 100 : 8)
       case 'log': {

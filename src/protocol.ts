@@ -1,3 +1,4 @@
+import { locales } from './i18n'
 import { z } from 'zod'
 export const oid = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/)
 export const pathName = z
@@ -82,7 +83,12 @@ export const request = z.discriminatedUnion('op', [
 ])
 export const envelope = z.object({ id: num, root: z.string(), req: request })
 export const response = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('init'), repos: z.array(repo), zh: z.boolean(), target: target.optional() }),
+  z.object({
+    type: z.literal('init'),
+    repos: z.array(repo),
+    locale: z.enum(locales),
+    target: target.optional(),
+  }),
   z.object({ type: z.literal('meta'), meta }),
   z.object({ type: z.literal('authors'), names: z.array(z.string()) }),
   z.object({ type: z.literal('rows'), rows: z.array(commit), done: z.boolean(), more: z.boolean() }),

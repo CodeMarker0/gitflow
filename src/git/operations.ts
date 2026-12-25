@@ -51,18 +51,13 @@ async function markers(g: Git) {
 async function exclusive<T>(g: Git, run: () => Promise<T>) {
   await g.checkRoot()
   const common = await realpath(resolve(g.cwd, await g.line(['rev-parse', '--git-common-dir'])))
-  if (locks.has(common)) throw Error(g.t('A write is already in progress.', '已有写操作进行中。'))
+  if (locks.has(common)) throw Error(g.t('A write is already in progress.'))
   locks.add(common)
   try {
     const path = join(common, 'gitflow-write.lock')
     const file = await open(path, 'wx').catch((e: NodeJS.ErrnoException) => {
       if (e.code === 'EEXIST')
-        throw Error(
-          g.t(
-            'Repository locked. Check other windows and gitflow-write.lock.',
-            '仓库正在使用中，请检查其他窗口和 gitflow-write.lock。'
-          )
-        )
+        throw Error(g.t('Repository locked. Check other windows and gitflow-write.lock.'))
       throw e
     })
     try {
@@ -77,15 +72,9 @@ async function exclusive<T>(g: Git, run: () => Promise<T>) {
   }
 }
 async function clean(g: Git) {
-  if ((await markers(g)).size)
-    throw Error(g.t('Finish the active Git operation first.', '请先完成正在进行的 Git 操作。'))
+  if ((await markers(g)).size) throw Error(g.t('Finish the active Git operation first.'))
   if (await g.run(['status', '--porcelain=v1', '--ignore-submodules=none', '--untracked-files=all', '-z']))
-    throw Error(
-      g.t(
-        'Commit or stash all changes, including untracked files, first.',
-        '请先提交或贮藏工作区、暂存区及未跟踪文件。'
-      )
-    )
+    throw Error(g.t('Commit or stash all changes, including untracked files, first.'))
 }
 async function ancestor(g: Git, a: string, b: string) {
   try {
@@ -119,9 +108,7 @@ async function collisions(g: Git, order: string[], restore?: string) {
       return paths.some((b) => a === b || a.startsWith(b + '/') || b.startsWith(a + '/'))
     })
   )
-    throw Error(
-      g.t('An ignored file may be overwritten. Move it first.', '操作可能覆盖忽略文件，请先移走该文件。')
-    )
+    throw Error(g.t('An ignored file may be overwritten. Move it first.'))
 }
 async function localOnly(g: Git, branch: string, first: Item) {
   const upstream = await g.line(['for-each-ref', '--format=%(upstream)', 'refs/heads/' + branch])
@@ -133,14 +120,9 @@ async function localOnly(g: Git, branch: string, first: Item) {
       !refs.split('\n').includes(upstream) ||
       !(await ancestor(g, upstream, first.parents[0]))
     )
-      throw Error(
-        g.t(
-          'Cannot verify the local range. Check tracking branch and remote history.',
-          '无法确认本地提交边界，请检查上游及远端跟踪历史。'
-        )
-      )
+      throw Error(g.t('Cannot verify the local range. Check tracking branch and remote history.'))
     if (await g.line(['for-each-ref', '--contains=' + first.id, '--format=%(refname)', 'refs/remotes']))
-      throw Error(g.t('A remote-tracking ref contains this range.', '远端跟踪引用已包含该提交范围。'))
+      throw Error(g.t('A remote-tracking ref contains this range.'))
   }
 }
 async function prepare(g: Git, action: Action, ids: string[], signal?: AbortSignal) {
@@ -151,26 +133,19 @@ async function prepare(g: Git, action: Action, ids: string[], signal?: AbortSign
     !m.branch ||
     !m.refs.some((r) => r.kind === 'heads' && r.name === m.branch && r.id === m.head)
   )
-    throw Error(g.t('Check out a local branch first.', '请先检出本地分支。'))
-  if (m.shallow)
-    throw Error(
-      g.t('Cannot establish safe ancestry in a shallow repository.', '浅克隆无法确认完整祖先关系，禁止写入。')
-    )
+    throw Error(g.t('Check out a local branch first.'))
+  if (m.shallow) throw Error(g.t('Cannot establish safe ancestry in a shallow repository.'))
   await clean(g)
   const selected = await items(g, ids, signal)
   if (selected.some((c) => c.parents.length > 1))
-    throw Error(
-      g.t('Merge selected. Specify a mainline manually in Git.', '包含合并提交，请在 Git 中手动指定主线。')
-    )
+    throw Error(g.t('Merge selected. Specify a mainline manually in Git.'))
   let order: string[] = [],
     replay: string[] = [],
     message = ''
   if (action === 'squash') {
     const chain = linearOrder(selected)
     if (!chain || chain.length < 2 || !chain[0].parents.length)
-      throw Error(
-        g.t('Select at least two consecutive non-root commits.', '请选择至少两条连续且不含根提交的普通提交。')
-      )
+      throw Error(g.t('Select at least two consecutive non-root commits.'))
     order = chain.map((c) => c.id)
     message = chain.map((c) => c.message).join('\n\n')
     const end = order.at(-1)!
@@ -184,10 +159,7 @@ async function prepare(g: Git, action: Action, ids: string[], signal?: AbortSign
     const tail = since.at(-1)?.split(' ')[1] ?? m.head
     if (tail !== end || since.some((l) => l.split(' ').length !== 2) || since.length > 500)
       throw Error(
-        g.t(
-          'Range must lie on the current first-parent chain without later merges (max 500 replays).',
-          '所选范围必须在当前分支第一父链，后续不能含合并，最多重放 500 条。'
-        )
+        g.t('Range must lie on the current first-parent chain without later merges (max 500 replays).')
       )
     replay = since.map((l) => l.split(' ')[0]).reverse()
     await localOnly(g, m.branch, chain[0])
@@ -208,9 +180,9 @@ async function prepare(g: Git, action: Action, ids: string[], signal?: AbortSign
     if (wanted.size)
       throw Error(
         g.t(
-          action === 'revert' ? 'Not on this branch: ' : 'Already reachable from HEAD: ',
-          action === 'revert' ? '当前分支不含以下提交：' : '当前分支已经包含：'
-        ) + [...wanted].map(short).join(', ')
+          action === 'revert' ? 'Not on this branch: {0}' : 'Already reachable from HEAD: {0}',
+          [...wanted].map(short).join(', ')
+        )
       )
     if (action === 'cherry-pick') order.reverse()
     await collisions(g, order)
@@ -220,13 +192,12 @@ async function prepare(g: Git, action: Action, ids: string[], signal?: AbortSign
 }
 const write = { write: true, env: { GIT_EDITOR: 'true' } }
 async function squash(g: Git, plan: Plan, message: string) {
-  if (!message.trim() || message.includes('\0'))
-    throw Error(g.t('Enter a commit message.', '请输入提交信息。'))
+  if (!message.trim() || message.includes('\0')) throw Error(g.t('Enter a commit message.'))
   const [first, last] = await items(g, [plan.order[0], plan.order.at(-1)!])
   const base = first.parents[0]
   const directory = await mkdtemp(join(tmpdir(), 'gitflow-squash-'))
   const path = join(directory, 'work')
-  const temp = new Git(path, g.bin, g.zh)
+  const temp = new Git(path, g.bin, g.locale)
   let attached = false
   try {
     await g.run(['worktree', 'add', '--quiet', '--detach', path, base], write)
@@ -242,12 +213,7 @@ async function squash(g: Git, plan: Plan, message: string) {
       const tip = await temp.line(['rev-parse', 'HEAD'])
       const [made] = await items(temp, [tip])
       if (made.tree !== c.tree || made.parents.length !== 1 || made.parents[0] !== parent)
-        throw Error(
-          g.t(
-            'Replayed tree or parent differs. Original branch untouched.',
-            '重放树或父提交不一致，原分支未更新。'
-          )
-        )
+        throw Error(g.t('Replayed tree or parent differs. Original branch untouched.'))
       parent = tip
     }
     await clean(temp)
@@ -255,10 +221,10 @@ async function squash(g: Git, plan: Plan, message: string) {
       (await g.line(['rev-parse', parent + '^{tree}'])) !==
       (await g.line(['rev-parse', plan.head + '^{tree}']))
     )
-      throw Error('Tree mismatch')
+      throw Error(g.t('Tree mismatch. Original branch untouched.'))
     const fresh = await prepare(g, 'squash', plan.order)
     if (fresh.head !== plan.head || fresh.branch !== plan.branch)
-      throw Error(g.t('HEAD changed during replay.', '重放期间 HEAD 已改变。'))
+      throw Error(g.t('HEAD changed during replay.'))
     await g.run(
       ['update-ref', '-m', 'gitflow: squash', 'refs/heads/' + plan.branch, parent, plan.head],
       write
@@ -310,7 +276,7 @@ export class Operations {
     const g = this.git
     const plan = this.plans.get(token)
     this.plans.delete(token)
-    if (!plan) throw Error(g.t('Expired preview. Review again.', '预览已失效，请重新检查。'))
+    if (!plan) throw Error(g.t('Expired preview. Review again.'))
     return exclusive(g, async () => {
       const check = await prepare(g, plan.action, plan.order)
       if (
@@ -319,9 +285,7 @@ export class Operations {
         check.order.join() !== plan.order.join() ||
         check.replay.join() !== plan.replay.join()
       )
-        throw Error(
-          g.t('HEAD or selected range changed. Review again.', 'HEAD 或所选范围已变化，请重新预览。')
-        )
+        throw Error(g.t('HEAD or selected range changed. Review again.'))
       const b: Backup = {
         ref: plan.backup,
         order: plan.order,
@@ -337,19 +301,19 @@ export class Operations {
         else {
           await clean(g)
           if ((await g.line(['rev-parse', 'HEAD'])) !== b.before || (await currentBranch(g)) !== b.branch)
-            throw Error(g.t('Branch changed before execution.', '执行前分支已改变。'))
+            throw Error(g.t('Branch changed before execution.'))
           await g.run([plan.action, ...(plan.action === 'revert' ? ['--no-edit'] : []), ...plan.order], write)
           b.after = await g.line(['rev-parse', 'HEAD'])
         }
         await clean(g)
         if ((await g.line(['rev-parse', 'HEAD'])) !== b.after || (await currentBranch(g)) !== b.branch)
-          throw Error(g.t('Unexpected branch or HEAD after operation.', '操作后分支或 HEAD 异常。'))
+          throw Error(g.t('Unexpected branch or HEAD after operation.'))
         b.phase = 'done'
         await this.save(b)
         return b
       } catch (e) {
         await this.rememberConflict(b)
-        throw Error((e as Error).message + '\n' + g.t('Backup: ', '备份：') + b.ref)
+        throw Error((e as Error).message + '\n' + g.t('Backup: {0}', b.ref))
       }
     })
   }
@@ -380,19 +344,14 @@ export class Operations {
     const g = this.git
     return exclusive(g, async () => {
       const entry = this.ledger.read().find((r) => r.ref === ref)
-      if (!entry || !/^refs\/gitflow\/backups\/\d+-[0-9a-f]{8}$/.test(ref)) throw Error('Invalid backup')
+      if (!entry || !/^refs\/gitflow\/backups\/\d+-[0-9a-f]{8}$/.test(ref)) throw Error(g.t('Invalid backup'))
       const b = { ...entry }
       const head = await g.line(['rev-parse', 'HEAD'])
       if ((await currentBranch(g)) !== b.branch || (await g.line(['rev-parse', ref])) !== b.before)
-        throw Error(g.t('Branch or backup changed.', '分支或备份已改变。'))
+        throw Error(g.t('Branch or backup changed.'))
       if (mode === 'restore') {
         if (!b.after || head !== b.after || b.phase !== 'done')
-          throw Error(
-            g.t(
-              'HEAD changed. Restore blocked to protect new commits.',
-              'HEAD 已改变，为保护新提交，禁止恢复。'
-            )
-          )
+          throw Error(g.t('HEAD changed. Restore blocked to protect new commits.'))
         await clean(g)
         await collisions(g, [], b.before)
         await g.run(
@@ -400,35 +359,26 @@ export class Operations {
           write
         )
         await g.run(['reset', '--keep', b.before], write)
-        if ((await g.line(['rev-parse', 'HEAD'])) !== b.before) throw Error('Restore verification failed')
+        if ((await g.line(['rev-parse', 'HEAD'])) !== b.before)
+          throw Error(g.t('Restore verification failed'))
         await clean(g)
         b.phase = 'restored'
       } else {
         if (!(await this.pending(b)) || !(await ancestor(g, b.before, head)))
-          throw Error(g.t('No matching operation in progress.', '未检测到对应的操作。'))
+          throw Error(g.t('No matching operation in progress.'))
         if (!b.paused || head !== b.paused.head)
-          throw Error(
-            g.t(
-              'Cannot verify the paused operation. Check git status.',
-              '无法核实暂停时的状态，请检查 git status。'
-            )
-          )
+          throw Error(g.t('Cannot verify the paused operation. Check git status.'))
         const affected = new Set(b.paused.paths)
         for (const side of [['--cached'], []]) {
           const changes = (
             await g.run(['diff', ...side, '--name-only', '--no-renames', '-z', head, '--'])
           ).split('\0')
           if (changes.some((p) => p && !affected.has(p)))
-            throw Error(
-              g.t(
-                'Protecting unrelated changes. Move them aside before continuing or aborting.',
-                '发现无关改动，请先单独保留这些改动，再继续或中止。'
-              )
-            )
+            throw Error(g.t('Protecting unrelated changes. Move them aside before continuing or aborting.'))
         }
         const unresolved = await g.run(['ls-files', '-u', '-z'])
         if (mode === 'continue' && unresolved)
-          throw Error(g.t('Stage all conflict resolutions before continuing.', '请先解决所有冲突并暂存。'))
+          throw Error(g.t('Stage all conflict resolutions before continuing.'))
         try {
           await g.run([b.action, '--' + mode], write)
         } catch (e) {
@@ -442,12 +392,7 @@ export class Operations {
           b.phase = 'done'
         } else {
           if ((await g.line(['rev-parse', 'HEAD'])) !== b.before)
-            throw Error(
-              g.t(
-                'Abort did not restore the original HEAD. Check git status.',
-                '中止后未回到原 HEAD，请检查 git status。'
-              )
-            )
+            throw Error(g.t('Abort did not restore the original HEAD. Check git status.'))
           b.phase = 'aborted'
         }
       }
