@@ -52,6 +52,10 @@ node --import tsx tests/index-check.ts
 
 随后加入的 [2 项进程退出测试](../tests/interruption.test.ts) 使用同一版运行代码。子进程在备份创建后或分支更新后的记录保存阶段调用 `process.exit`，跳过正常清理。两例都验证原提交能从备份引用读取、文件树不变、工作区干净、遗留锁阻止二次写入，并通过 `git fsck --full`。锁需由使用者核对实际进程和 Git 状态后处理。
 
+[4 项兼容性测试](../tests/compatibility.test.ts) 交叉覆盖 SHA-1 和 SHA-256 仓库与 `core.autocrlf` 开关。每组使用中文分支名、包含空格与方括号的路径、UTF-8 文本和二进制内容，执行中间区间 Squash、重放、Cherry-pick、Revert 与三次还原。检查最终分支、提交树、已提交文本和磁盘二进制内容，再运行完整的 Git 对象检查。
+
+这 6 项新增测试和报告不改变 0.1.5 的运行代码。最新测试集共 68 项。
+
 ### 性能抽样
 
 测试环境为 Windows 10、i5-8265U、Node.js 24.13.1、Git 2.41.0.windows.3、Chrome 159。下表是本机一次抽样。历史首批包括元数据和 300 条历史，不含 VS Code 启动。搜索词为 `redis`，滚动为浏览器预览中的 120 帧。
