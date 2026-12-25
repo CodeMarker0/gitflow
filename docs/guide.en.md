@@ -88,6 +88,8 @@ Before writing, Git Flow checks the branch, HEAD, working tree, index, untracked
 
 **Backup scope.** Run `git for-each-ref refs/gitflow/` to list saved refs. These local refs protect committed history. Keep separate backups of uncommitted work and protect against repository or disk loss.
 
+[0.1.5 safety test report (中文)](qa-0.1.5.md) · [Recovery tests](../tests/recovery.test.ts) · [Process exit tests](../tests/interruption.test.ts)
+
 ## Limits and development
 
 Selection and replay are each limited to 500 commits. Diffs above 800 KB or 6,000 lines load on demand as unified patch text up to 8 MB. Exported patches are limited to 32 MB. Blame is disabled for files above roughly 6 million characters or 150,000 lines.

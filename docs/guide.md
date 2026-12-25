@@ -122,7 +122,7 @@ npm run test:host -- --installed --memory=100000
 
 选择和重放各限 500 条。普通 Diff 超过 800 KB 或 6000 行需按需加载。手动加载超大差异时以原始统一补丁文本显示，上限 8 MB，补丁上限 32 MB。约 600 万字符或 15 万行以上的文件会停用 Blame。
 
-[回归与性能验证](qa-0.1.2.md) · [首版验收记录](acceptance.md) · [发布流程](publishing.md)
+[0.1.5 写入安全验收](qa-0.1.5.md) · [0.1.2 回归与性能验证](qa-0.1.2.md) · [首版验收记录](acceptance.md) · [发布流程](publishing.md)
 
 ## English quick start
 
