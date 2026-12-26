@@ -12,7 +12,11 @@ code --install-extension codemarker0.git-stave
 
 For offline installation, choose **Extensions → … → Install from VSIX** or run `code --install-extension ./git-stave.vsix`. Use Git 2.41 or later for best results. In WSL or a remote SSH session, install the extension and Git on the workspace host.
 
-Open a trusted Git repository and run **Git Stave: Open Commit Graph** from the Command Palette. You can also click the graph icon in the Source Control toolbar. Git Stave uses the Git installation on the workspace host. It does not run Git in untrusted workspaces, fetch, push, build a background index or collect telemetry.
+On first use, the Git Stave walkthrough shows you how to open the graph, find a commit and review a change. It respects the VS Code setting `workbench.welcomePage.walkthroughs.openOnInstall`.
+
+Open a trusted Git repository and click **Git Stave** on the left side of the status bar to open the commit graph. Click it again to return to the same tab. You can also run **Git Stave: Open Commit Graph** from the Command Palette or click the graph icon in the Source Control toolbar.
+
+Git Stave uses the Git installation on the workspace host. It does not run Git in untrusted workspaces, fetch, push, build a background index or collect telemetry.
 
 **Language** follows the VS Code display language. Chinese language packs use Simplified Chinese. All other languages use English. Run **Configure Display Language** and restart VS Code to change languages. Commit messages, file contents and Git's own diagnostics are shown as received.
 

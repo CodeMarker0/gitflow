@@ -50,6 +50,9 @@ jobs:
           unzip -t git-stave.vsix
           icon=$(node -p "require('./package.json').icon")
           unzip -p git-stave.vsix "extension/$icon" | cmp - "$icon"
+          for file in media/welcome/*.svg; do
+            unzip -p git-stave.vsix "extension/$file" | cmp - "$file"
+          done
           for file in extension.cjs ui.js style.css codicon.ttf; do
             unzip -p git-stave.vsix "extension/dist/$file" | cmp - "dist/$file"
           done

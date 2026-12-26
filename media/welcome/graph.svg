@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="312" viewBox="0 0 520 312">
+  <rect x="1" y="1" width="518" height="286" rx="12" fill="#191d24" stroke="#495261"/>
+  <path d="M2 49H518M2 238H518" stroke="#394251"/>
+  <g font-family="Segoe UI, sans-serif" font-size="18" fill="#edf2fb">
+    <g fill="none" stroke-linecap="round" stroke-width="3.5">
+      <path d="M32 78V208" stroke="#62aaff"/>
+      <path d="M32 120C32 139 62 130 62 154V169C62 191 32 181 32 208" stroke="#45d8bf"/>
+      <path d="M25 19V33M25 27Q36 27 36 19" stroke="#68b1fc" stroke-width="2.5"/>
+    </g>
+    <g fill="#62aaff"><circle cx="25" cy="17" r="3.5"/><circle cx="25" cy="33" r="3.5"/><circle cx="36" cy="17" r="3.5"/><circle cx="32" cy="120" r="6"/><circle cx="32" cy="208" r="6"/></g>
+    <circle cx="32" cy="78" r="9" fill="#191d24" stroke="#62aaff" stroke-width="3"/>
+    <circle cx="32" cy="78" r="4" fill="#62aaff"/><circle cx="62" cy="164" r="6" fill="#45d8bf"/>
+    <text x="51" y="31" font-weight="600">Git Stave</text>
+    <rect x="85" y="63" width="60" height="29" rx="6" fill="#293e59"/>
+    <text x="96" y="83" font-size="16" fill="#a9d9ff">main</text>
+    <text x="155" y="84">Fix retry timeout</text>
+    <text x="85" y="126">Merge branch ‘search’</text>
+    <text x="85" y="170">Add author filter</text>
+    <text x="85" y="214">Cache file history</text>
+    <g font-family="Consolas,monospace" font-size="16" fill="#a5b7ce">
+      <text x="429" y="84">28bf718</text><text x="429" y="126">da361f0</text>
+      <text x="429" y="170">051a59d</text><text x="429" y="214">98c2a4f</text>
+    </g>
+    <g stroke="#c8d2e0" stroke-width="1.8" fill="none">
+      <path d="M22 256V269M22 264Q32 264 32 257"/>
+      <circle cx="22" cy="254" r="2.6"/><circle cx="22" cy="271" r="2.6"/><circle cx="32" cy="254" r="2.6"/>
+      <circle cx="111" cy="262" r="8"/><path d="M108 259L114 265M108 265L114 259M151 270L160 253L169 270ZM160 259V263M160 265V267"/>
+    </g>
+    <text x="43" y="268" fill="#c8d2e0" font-size="17">main</text>
+    <text x="125" y="268" fill="#c8d2e0" font-size="17">0</text>
+    <text x="175" y="268" fill="#c8d2e0" font-size="17">0</text>
+    <rect x="203" y="244" width="113" height="37" rx="5" fill="#183e66" stroke="#75c3ff" stroke-width="2.5"/>
+    <text x="220" y="269" font-weight="600" fill="white">Git Stave</text>
+    <path d="M298 266L303 300L311 291L322 307L329 302L318 287L331 285Z" fill="white" stroke="#141b29" stroke-width="2.5" stroke-linejoin="round"/>
+  </g>
+</svg>

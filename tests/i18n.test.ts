@@ -36,6 +36,22 @@ test('VS Code contribution labels and all translated messages are present with m
   }
 })
 
+test('each locale has a native walkthrough with the same commands and local images', () => {
+  const { walkthroughs } = JSON.parse(readFileSync('package.json', 'utf8')).contributes
+  assert.equal(walkthroughs.length, locales.length)
+  for (const locale of locales) {
+    const walk = walkthroughs.find((w: { id: string }) => w.id === 'welcome-' + locale)
+    assert.equal(walk.when, 'gitStave.welcomeLocale == ' + locale)
+    const [folder, graph] = walk.steps
+    assert.match(folder.description, /\]\(command:workbench\.action\.files\.openFolder\)$/)
+    assert.match(graph.description, /\]\(command:gitStave\.open\)$/)
+    for (const step of walk.steps) {
+      assert.ok(step.title && step.description && step.media.altText)
+      assert.match(readFileSync(step.media.image, 'utf8'), /^<svg/)
+    }
+  }
+})
+
 test('format parameters are inserted literally and Git syntax is independent of the UI language', () => {
   const path = '项目/$&-{0}/repo'
   assert.equal(

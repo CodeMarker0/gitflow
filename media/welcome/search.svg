@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="312" viewBox="0 0 520 312">
+  <rect x="1" y="1" width="518" height="286" rx="12" fill="#191d24" stroke="#495261"/>
+  <g font-family="Segoe UI, sans-serif" font-size="18" fill="#edf2fb">
+    <rect x="20" y="20" width="480" height="47" fill="#232932" rx="7" stroke="#75c3ff" stroke-width="2"/>
+    <g fill="none" stroke="#b4c3d8" stroke-width="2.4"><circle cx="44" cy="42" r="8"/><path d="M50 48L57 55"/></g>
+    <text x="72" y="50" font-family="Consolas, monospace">author:Alex path:src/</text>
+    <path d="M286 32V55" stroke="#75c3ff" stroke-width="2"/>
+    <rect x="20" y="80" width="131" height="31" rx="6" fill="#293e59"/>
+    <rect x="160" y="80" width="117" height="31" rx="6" fill="#243e40"/>
+    <g font-size="16"><text x="32" y="101" fill="#b4ddff">author:Alex  ×</text><text x="172" y="101" fill="#92edda">path:src/  ×</text></g>
+    <path d="M1 129H519" stroke="#394251"/>
+    <rect x="2" y="130" width="516" height="47" fill="#243e5c"/>
+    <text x="22" y="160">Fix retry timeout</text>
+    <text x="22" y="208">Add author filter</text>
+    <text x="22" y="256">Cache file history</text>
+    <g fill="#a9d9ff"><text x="317" y="160">Alex Li</text><text x="317" y="208">Alex Li</text><text x="317" y="256">Alex Li</text></g>
+    <g font-family="Consolas, monospace" font-size="16" fill="#a5b7ce">
+      <text x="429" y="160">28bf718</text><text x="429" y="208">051a59d</text><text x="429" y="256">98c2a4f</text>
+    </g>
+  </g>
+</svg>

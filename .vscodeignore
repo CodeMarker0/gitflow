@@ -5,5 +5,7 @@
 !LICENSE*
 !media/
 !media/icon.png
+!media/welcome/
+!media/welcome/*.svg
 !dist/
 !dist/**

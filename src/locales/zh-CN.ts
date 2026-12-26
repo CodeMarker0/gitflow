@@ -1,4 +1,5 @@
 export default {
+  'Open Commit Graph': '打开提交图',
   'Restore interrupted. Check git status before proceeding. Both commits are retained at {0}.':
     '还原已中断。请先检查 git status 再继续，两次提交已保留在 {0}。',
   'Cannot verify files marked assume-unchanged or skip-worktree. Use a full checkout before writing.':

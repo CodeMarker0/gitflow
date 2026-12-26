@@ -51,6 +51,18 @@ const trust = () => {
   if (!v.workspace.isTrusted) throw Error(t('Trust the workspace to run Git.'))
 }
 
+// VSIX and CLI installations can skip VS Code's automatic walkthrough.
+async function welcome(context: v.ExtensionContext, graphOpen: () => boolean) {
+  const { globalState, extension } = context
+  // Hot installs can resolve package.nls strings in English even in a Chinese window.
+  await v.commands.executeCommand('setContext', 'gitStave.welcomeLocale', locale)
+  if (globalState.get<boolean>('welcomeShown')) return
+  await globalState.update('welcomeShown', true)
+  const settings = v.workspace.getConfiguration('workbench.welcomePage.walkthroughs')
+  if (!settings.get('openOnInstall', true) || graphOpen()) return
+  await v.commands.executeCommand('workbench.action.openWalkthrough', extension.id + '#welcome-' + locale)
+}
+
 export function activate(context: v.ExtensionContext) {
   const { subscriptions } = context
   const brand: string = context.extension.packageJSON.displayName
@@ -508,6 +520,15 @@ export function activate(context: v.ExtensionContext) {
   }
   register('recover', () => recover())
   register('open', () => open())
+  const status = v.window.createStatusBarItem('commitGraph', v.StatusBarAlignment.Left, 10)
+  status.name = brand
+  status.text = brand
+  status.command = command + 'open'
+  status.tooltip = t('Open Commit Graph')
+  status.accessibilityInformation = { label: brand + ' · ' + status.tooltip, role: 'button' }
+  subscriptions.push(status)
+  status.show()
+  void welcome(context, () => !!panel).catch((e) => console.warn(brand, error(e)))
   register('history', async (uri) => {
     await discover()
     const file = uri ?? v.window.activeTextEditor?.document.uri

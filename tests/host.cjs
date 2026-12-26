@@ -25,6 +25,10 @@ exports.run = async () => {
     const doc = await v.workspace.openTextDocument(uri)
     const full = !!process.env.GIT_STAVE_FULL
     if (full) {
+      await waitFor('close-graph')
+      await v.commands.executeCommand('workbench.action.closeActiveEditor')
+      await waitFor('status-checked')
+      await v.commands.executeCommand('workbench.action.closeAllEditors')
       const root = v.workspace.workspaceFolders[0].uri
       const large = await v.workspace.openTextDocument(v.Uri.joinPath(root, 'large.txt'))
       const largeEd = await v.window.showTextDocument(large)

@@ -12,7 +12,9 @@ code --install-extension codemarker0.git-stave
 
 离线安装时，在扩展视图的「…」菜单选择「从 VSIX 安装」，也可运行 `code --install-extension ./git-stave.vsix`。从源码构建 VSIX 的步骤见[开发与验收](#开发与验收)。
 
-打开受信任的 Git 仓库，从命令面板执行 **Git Stave: 打开提交图**，也可以点击源代码管理工具栏中的提交图图标。未受信任的工作区无法运行 Git 命令。
+首次使用时，Git Stave 欢迎页会引导你打开提交图、查找提交和查看代码改动。若已在 VS Code 中关闭 `workbench.welcomePage.walkthroughs.openOnInstall`，欢迎页不会自动打开。
+
+打开受信任的 Git 仓库，点击底部状态栏左侧的 **Git Stave** 即可打开提交图。再次点击可返回同一标签页。你也可以从命令面板执行 **Git Stave: 打开提交图**，或点击源代码管理工具栏中的提交图图标。未受信任的工作区无法运行 Git 命令。
 
 界面跟随 VS Code 的显示语言。中文语言包使用简体中文，其他语言使用英文。切换时请在命令面板运行 `Configure Display Language`，按提示重新启动 VS Code。提交消息、文件内容和 Git 自身的诊断输出保留原文。
 

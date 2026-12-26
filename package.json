@@ -3,7 +3,7 @@
   "displayName": "Git Stave",
   "icon": "media/icon.png",
   "publisher": "codemarker0",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "%description%",
   "repository": {
     "type": "git",
@@ -31,6 +31,112 @@
     }
   },
   "contributes": {
+    "walkthroughs": [
+      {
+        "id": "welcome-en",
+        "when": "gitStave.welcomeLocale == en",
+        "title": "Welcome to Git Stave",
+        "description": "Explore Git history and review changes in VS Code.",
+        "steps": [
+          {
+            "id": "folder",
+            "title": "Open a Git repository",
+            "description": "Open a folder containing a Git repository. Then click **Git Stave** on the left of the status bar.\n[Open Folder](command:workbench.action.files.openFolder)",
+            "when": "workbenchState == empty",
+            "completionEvents": [
+              "onCommand:workbench.action.files.openFolder"
+            ],
+            "media": {
+              "image": "media/welcome/graph.svg",
+              "altText": "Git Stave highlighted in the bottom status bar below the commit graph."
+            }
+          },
+          {
+            "id": "graph",
+            "title": "Open the commit graph",
+            "description": "Click **Git Stave** on the left side of the status bar to open the graph or return to it later.\n[Open Commit Graph](command:gitStave.open)",
+            "when": "workbenchState != empty",
+            "completionEvents": [
+              "onCommand:gitStave.open"
+            ],
+            "media": {
+              "image": "media/welcome/graph.svg",
+              "altText": "Git Stave highlighted in the bottom status bar below the commit graph."
+            }
+          },
+          {
+            "id": "search",
+            "title": "Find a commit",
+            "description": "Type a keyword in the graph’s search box. Combine **author:Alex** and **path:src/** to filter by author and folder.",
+            "media": {
+              "image": "media/welcome/search.svg",
+              "altText": "Filtering commits by author and folder."
+            }
+          },
+          {
+            "id": "review",
+            "title": "Review a change",
+            "description": "Select a commit to see its files and diff. Hold **Shift** and click another commit to review a range.",
+            "media": {
+              "image": "media/welcome/review.svg",
+              "altText": "A selected commit with a file diff showing one removed line and one added line."
+            }
+          }
+        ]
+      },
+      {
+        "id": "welcome-zh-CN",
+        "when": "gitStave.welcomeLocale == zh-CN",
+        "title": "欢迎使用 Git Stave",
+        "description": "在 VS Code 中浏览 Git 历史，逐行查看代码改动。",
+        "steps": [
+          {
+            "id": "folder",
+            "title": "打开 Git 仓库",
+            "description": "打开包含 Git 仓库的文件夹，再点击底部状态栏左侧的 **Git Stave**。\n[打开文件夹](command:workbench.action.files.openFolder)",
+            "when": "workbenchState == empty",
+            "completionEvents": [
+              "onCommand:workbench.action.files.openFolder"
+            ],
+            "media": {
+              "image": "media/welcome/graph.svg",
+              "altText": "提交图下方的状态栏中高亮显示了 Git Stave 入口。"
+            }
+          },
+          {
+            "id": "graph",
+            "title": "浏览提交历史",
+            "description": "点击底部状态栏左侧的 **Git Stave**，随时打开提交图或返回已打开的页面。\n[打开提交图](command:gitStave.open)",
+            "when": "workbenchState != empty",
+            "completionEvents": [
+              "onCommand:gitStave.open"
+            ],
+            "media": {
+              "image": "media/welcome/graph.svg",
+              "altText": "提交图下方的状态栏中高亮显示了 Git Stave 入口。"
+            }
+          },
+          {
+            "id": "search",
+            "title": "查找提交",
+            "description": "在提交图的搜索框中输入关键词。组合使用 **author:Alex** 和 **path:src/**，按作者和目录筛选。",
+            "media": {
+              "image": "media/welcome/search.svg",
+              "altText": "按作者和目录筛选提交。"
+            }
+          },
+          {
+            "id": "review",
+            "title": "查看代码改动",
+            "description": "选择一条提交，查看文件列表和逐行差异。按住 **Shift** 点击另一条提交，即可查看这段历史的净变化。",
+            "media": {
+              "image": "media/welcome/review.svg",
+              "altText": "选中提交后，差异视图展示一行删除和一行新增的代码。"
+            }
+          }
+        ]
+      }
+    ],
     "commands": [
       {
         "command": "gitStave.open",

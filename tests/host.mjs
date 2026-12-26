@@ -35,6 +35,7 @@ writeFileSync(
     'telemetry.telemetryLevel': 'off',
     'git.autofetch': false,
     'workbench.startupEditor': 'none',
+    'workbench.welcomePage.walkthroughs.openOnInstall': full,
     'window.dialogStyle': 'custom',
     'update.mode': 'none',
     'workbench.colorTheme': 'Default Dark Modern',
@@ -209,6 +210,25 @@ try {
     if (m.type() === 'error') console.error('Renderer', m.text().slice(0, 500))
   })
   page.on('pageerror', (e) => console.error(e.message))
+  if (full) {
+    const welcome = page.getByText('Welcome to Git Stave', { exact: true })
+    const status = page.locator('.statusbar-item').filter({ hasText: /^Git Stave$/ })
+    const graph = page.locator('.tab .label-name').filter({ hasText: /^Git Stave$/ })
+    await welcome.waitFor({ timeout: 30000 })
+    await status.waitFor()
+    assert.ok((await status.boundingBox()).x < page.viewportSize().width / 2)
+    await page.screenshot({ path: join(screen, 'welcome.png') })
+    await page.getByText('Open Commit Graph', { exact: true }).click()
+    await graph.waitFor()
+    writeFileSync(join(dir, 'close-graph'), '')
+    await graph.waitFor({ state: 'detached' })
+    await status.click()
+    await graph.waitFor()
+    await status.click()
+    assert.equal(await graph.count(), 1)
+    writeFileSync(join(dir, 'status-checked'), '')
+    console.log('Verified first-run walkthrough, left status bar and single graph tab')
+  }
   await wait(() => existsSync(join(dir, 'ready')))
   console.log('Extension host', read('ready'))
   await page
