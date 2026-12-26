@@ -211,7 +211,8 @@ try {
   })
   page.on('pageerror', (e) => console.error(e.message))
   if (full) {
-    const welcome = page.getByText('Welcome to Git Stave', { exact: true })
+    // Newer workbenches also render the walkthrough title in a hidden catalog.
+    const welcome = page.locator('h2').filter({ hasText: /^Welcome to Git Stave$/ })
     const status = page.locator('.statusbar-item').filter({ hasText: /^Git Stave$/ })
     const graph = page.locator('.tab .label-name').filter({ hasText: /^Git Stave$/ })
     await welcome.waitFor({ timeout: 30000 })

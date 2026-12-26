@@ -258,6 +258,17 @@ export function useHistory(bridge: Bridge) {
       }
     })
   }
+  // A refresh may span a metadata read and several streamed batches. Preserve
+  // any selection, disclosure or file change made since the request started.
+  function restoreAfterRefresh(view?: View, prefer?: string) {
+    if (
+      view &&
+      (view.ids !== ids.value || view.expanded !== inspecting.value || view.path !== file.value?.path)
+    ) {
+      view = snapshot()
+    }
+    restore(view, prefer)
+  }
   function initGraph() {
     const refs = meta.value!.refs
     graph = new Graph(
@@ -326,6 +337,7 @@ export function useHistory(bridge: Bridge) {
         }
         if (r.type !== 'rows') return
         if (rebuilding) {
+          if (view && !flat.value) view = snapshot()
           loaded = []
           initGraph()
           rebuilding = false
@@ -350,7 +362,7 @@ export function useHistory(bridge: Bridge) {
           page(undefined, meta.value.head)
           return
         }
-        if (!flat.value && (reset || view)) restore(view, meta.value?.head)
+        if (!flat.value && (reset || view)) restoreAfterRefresh(view, meta.value?.head)
       }
     )
   }
@@ -432,6 +444,7 @@ export function useHistory(bridge: Bridge) {
         }
         if (r.type !== 'rows') return
         if (first) {
+          if (view && flat.value) view = snapshot()
           if (!query.value) previous = snapshot()
           query.value = s
           hits.value = []
@@ -446,7 +459,7 @@ export function useHistory(bridge: Bridge) {
         triggerRef(matches)
         version.value++
         if (first && flat.value && !view) restore()
-        if (view && r.done && flat.value) restore(view)
+        if (view && r.done && flat.value) restoreAfterRefresh(view)
         first = false
         searching.value = !r.done
       },

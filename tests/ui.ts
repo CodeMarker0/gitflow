@@ -335,9 +335,25 @@ async function run() {
       assert.equal(await input.inputValue(), '')
     }
     await load(1024, 650, 'race=1')
+    const whileRefreshing = async (index: number, expanded: boolean) => {
+      // Keep both actions in one task to guarantee that the Git response comes later.
+      await page.evaluate((i) => {
+        document.querySelector<HTMLButtonElement>('.toolbar [title="Refresh"]')!.click()
+        document.querySelector<HTMLElement>('#row' + i)!.click()
+      }, index)
+      await page.waitForTimeout(420)
+      assert.equal(await inline.count(), Number(expanded))
+      if (expanded) await checkInline(index)
+    }
+    await whileRefreshing(0, true)
+    await whileRefreshing(0, false)
+    await whileRefreshing(2, true)
+    await whileRefreshing(3, true)
     await input.fill('redis')
     await input.press('Enter')
     await page.locator('.chip').filter({ hasText: 'redis' }).waitFor()
+    await whileRefreshing(1, true)
+    await whileRefreshing(1, false)
     await action('Refresh').click()
     await input.fill('worker')
     await input.press('Enter')
