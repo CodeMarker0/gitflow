@@ -63,10 +63,10 @@ async function exclusive<T>(g: Git, run: () => Promise<T>) {
   if (locks.has(common)) throw Error(g.t('A write is already in progress.'))
   locks.add(common)
   try {
-    const path = join(common, 'gitflow-write.lock')
+    const path = join(common, 'git-stave-write.lock')
     const file = await open(path, 'wx').catch((e: NodeJS.ErrnoException) => {
       if (e.code === 'EEXIST')
-        throw Error(g.t('Repository locked. Check other windows and gitflow-write.lock.'))
+        throw Error(g.t('Repository locked. Check other windows and git-stave-write.lock.'))
       throw e
     })
     try {
@@ -211,7 +211,7 @@ async function squash(g: Git, plan: Plan, message: string, guard: () => void) {
   if (!message.trim() || message.includes('\0')) throw Error(g.t('Enter a commit message.'))
   const [first, last] = await items(g, [plan.order[0], plan.order.at(-1)!])
   const base = first.parents[0]
-  const directory = await mkdtemp(join(tmpdir(), 'gitflow-squash-'))
+  const directory = await mkdtemp(join(tmpdir(), 'git-stave-squash-'))
   const path = join(directory, 'work')
   const temp = new Git(path, g.bin, g.locale)
   let attached = false
@@ -243,7 +243,7 @@ async function squash(g: Git, plan: Plan, message: string, guard: () => void) {
       throw Error(g.t('HEAD changed during replay.'))
     guard()
     await g.run(
-      ['update-ref', '-m', 'gitflow: squash', 'refs/heads/' + plan.branch, parent, plan.head],
+      ['update-ref', '-m', 'git-stave: squash', 'refs/heads/' + plan.branch, parent, plan.head],
       write
     )
     return parent
@@ -266,7 +266,7 @@ export class Operations {
     this.guard()
     const info = await prepare(this.git, action, ids, signal)
     const token = randomUUID()
-    const plan = { ...info, token, backup: 'refs/gitflow/backups/' + Date.now() + '-' + token.slice(0, 8) }
+    const plan = { ...info, token, backup: 'refs/git-stave/backups/' + Date.now() + '-' + token.slice(0, 8) }
     this.plans.clear()
     this.plans.set(token, structuredClone(plan))
     return plan
@@ -386,7 +386,7 @@ export class Operations {
     return exclusive(g, async () => {
       this.guard()
       const entry = this.ledger.read().find((r) => r.ref === ref)
-      if (!entry || !/^refs\/gitflow\/backups\/\d+-[0-9a-f]{8}$/.test(ref)) throw Error(g.t('Invalid backup'))
+      if (!entry || !/^refs\/git-stave\/backups\/\d+-[0-9a-f]{8}$/.test(ref)) throw Error(g.t('Invalid backup'))
       const b = { ...entry }
       const head = await g.line(['rev-parse', 'HEAD'])
       if ((await currentBranch(g)) !== b.branch || (await g.line(['rev-parse', ref])) !== b.before)
@@ -398,7 +398,7 @@ export class Operations {
         await collisions(g, [], b.before)
         if (b.action !== 'squash' && (await verifyBatch(g, b.before, b.branch, b.order.length)) !== head)
           throw Error(g.t('Unexpected branch or HEAD after operation.'))
-        const result = 'refs/gitflow/results/' + ref.split('/').pop()
+        const result = 'refs/git-stave/results/' + ref.split('/').pop()
         if (await g.line(['for-each-ref', '--contains=' + head, '--format=%(refname)', 'refs/remotes']))
           throw Error(g.t('A remote-tracking ref contains the result. Restore blocked.'))
         await preserveResult(g, result, head)
@@ -418,7 +418,7 @@ export class Operations {
           await checkPosition(g, b.branch, head)
           this.guard()
           await g.run(
-            ['update-ref', '-m', 'gitflow: restore', 'refs/heads/' + b.branch, b.before, head],
+            ['update-ref', '-m', 'git-stave: restore', 'refs/heads/' + b.branch, b.before, head],
             write
           )
         } catch (e) {
@@ -440,7 +440,7 @@ export class Operations {
         if (!b.paused || head !== b.paused.head)
           throw Error(g.t('Cannot verify the paused operation. Check git status.'))
         if (mode === 'abort' && head !== b.before)
-          await preserveResult(g, 'refs/gitflow/partial/' + ref.split('/').pop() + '-' + short(head), head)
+          await preserveResult(g, 'refs/git-stave/partial/' + ref.split('/').pop() + '-' + short(head), head)
         await visibleIndex(g)
         await collisions(g, b.order, mode === 'abort' ? b.before : undefined)
         await verifyResolution(g, b.paused, mode)

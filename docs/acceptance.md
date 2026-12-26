@@ -1,4 +1,4 @@
-# Git Flow 0.1.0 验收记录
+# Git Stave 0.1.0 验收记录
 
 写入中断、冲突保护和恢复测试见 [0.1.5 安全验收](qa-0.1.5.md)。早期安装版读写回归、跨平台发布检查和 60 次连续开关数据见 [0.1.2 验收报告](qa-0.1.2.md)。以下为早期版本历史记录。
 
@@ -11,7 +11,7 @@ $env:VSCODE_EXECUTABLE = (Resolve-Path .vscode-test/min/Code.exe).Path
 npm run test:host -- --installed --write
 ```
 
-最终安装包 `gitflow.vsix` 为 308844 字节，SHA-256 为 `5ED21E3D41C17BA4D1A0BA4421EE3714C053324C50DA08B00F345E21F178291D`。已核对 12 个条目，压缩包中四个 dist 资源的 SHA-256 与生产构建逐一相符。重新打包会产生新的时间戳。
+该版本的 VSIX 安装包为 308844 字节，SHA-256 为 `5ED21E3D41C17BA4D1A0BA4421EE3714C053324C50DA08B00F345E21F178291D`。已核对 12 个条目，压缩包中四个 dist 资源的 SHA-256 与生产构建逐一相符。重新打包会产生新的时间戳。
 
 ## 功能与验收
 
@@ -24,7 +24,7 @@ npm run test:host -- --installed --write
 | 安装后端到端操作 | `tests/host.mjs --installed --write` | 从 VSIX 安装，实际打开编辑器、查看路径历史、Shift 连选四条，编辑消息并确认 Squash。核验旧 HEAD 备份、新父节点、最终树，经过原生恢复菜单回到旧 HEAD，状态干净。 |
 | 生产产物 | `npm run package` | VSIX 含元数据、清单、中英文资源、README、许可、宿主脚本、Webview 脚本、样式与本地字体。开发预览、依赖目录、截图、仓库和设计稿均排除。 |
 
-VS Code 的扩展测试模式拒绝弹出模态确认框。写入验收在普通隔离开发宿主加载测试驱动，驱动调用安装目录中的 Git Flow，Playwright 点击实际 Webview 和工作台的确认按钮。正式扩展没有测试专用消息、演示数据或跳过确认的开关。
+VS Code 的扩展测试模式拒绝弹出模态确认框。写入验收在普通隔离开发宿主加载测试驱动，驱动调用安装目录中的扩展，Playwright 点击实际 Webview 和工作台的确认按钮。正式扩展没有测试专用消息、演示数据或跳过确认的开关。
 
 ## 截图与复查
 

@@ -15,7 +15,7 @@ const exe =
         '../Code.exe'
       )
     : 'code')
-const dir = mkdtempSync(join(tmpdir(), 'gitflow-host-')),
+const dir = mkdtempSync(join(tmpdir(), 'git-stave-host-')),
   workspace = join(dir, 'work'),
   profile = join(dir, 'profile'),
   extensions = join(dir, 'extensions')
@@ -122,7 +122,7 @@ const port = server.address().port
 await new Promise((res) => server.close(res))
 const base = ['--user-data-dir=' + profile, '--extensions-dir=' + extensions]
 if (installed) {
-  const cliArgs = [...base, '--install-extension', resolve('gitflow.vsix')]
+  const cliArgs = [...base, '--install-extension', resolve('git-stave.vsix')]
   if (win) {
     const script = readFileSync(join(dirname(exe), 'bin', 'code.cmd'), 'utf8')
     const location = script.match(/%~dp0\.\.\\([^"]+cli\.js)/i)?.[1]
@@ -137,7 +137,7 @@ if (installed) {
   })
   mkdirSync(join(dir, 'harness'))
   const harness = {
-    name: 'gitflow-harness',
+    name: 'git-stave-harness',
     publisher: 'local',
     version: '0.0.1',
     engines: { vscode: '^1.96.0' },
@@ -170,10 +170,10 @@ const child = spawn(exe, args, {
   windowsHide: true,
   env: {
     ...process.env,
-    GITFLOW_TEST_DIR: dir,
-    GITFLOW_MEMORY: String(sample),
-    GITFLOW_CYCLES: String(cycles),
-    GITFLOW_FULL: full ? '1' : '',
+    GIT_STAVE_TEST_DIR: dir,
+    GIT_STAVE_MEMORY: String(sample),
+    GIT_STAVE_CYCLES: String(cycles),
+    GIT_STAVE_FULL: full ? '1' : '',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
@@ -211,6 +211,11 @@ try {
   page.on('pageerror', (e) => console.error(e.message))
   await wait(() => existsSync(join(dir, 'ready')))
   console.log('Extension host', read('ready'))
+  await page
+    .locator('.tab .label-name')
+    .filter({ hasText: /^Git Stave$/ })
+    .first()
+    .waitFor({ timeout: 10000 })
   const frames = () => pages().flatMap((p) => p.frames())
   const f = await wait(async () => {
     for (const f of frames())
@@ -246,7 +251,7 @@ try {
     await f.locator('.multi').getByText('Squash').click()
     await f.locator('dialog .error').filter({ hasText: 'unsaved changes' }).waitFor({ timeout: 10000 })
     assert.equal(await f.locator('dialog .primary').count(), 0)
-    assert.equal(git('for-each-ref', 'refs/gitflow'), '')
+    assert.equal(git('for-each-ref', 'refs/git-stave'), '')
     await f.locator('.modal-head button').click()
     writeFileSync(join(dir, 'dirty-checked'), '')
     await wait(() => existsSync(join(dir, 'clean-ready')))
@@ -269,7 +274,7 @@ try {
         .click({ timeout: 8000 })
       await f.locator('dialog').waitFor({ state: 'hidden', timeout: 10000 })
       assert.equal(git('rev-parse', 'HEAD'), before)
-      assert.equal(git('for-each-ref', 'refs/gitflow'), '')
+      assert.equal(git('for-each-ref', 'refs/git-stave'), '')
       await f.locator('.multi').getByText('Squash').click()
       await f.locator('dialog textarea').waitFor({ timeout: 15000 })
     }
@@ -292,7 +297,7 @@ try {
     assert.equal(git('log', '-1', '--format=%s'), 'feat: tune worker batch size')
     assert.equal(git('rev-parse', 'HEAD~'), earlier)
     assert.equal(git('rev-parse', 'HEAD^{tree}'), tree)
-    assert.equal(git('for-each-ref', '--format=%(objectname)', 'refs/gitflow/backups'), before)
+    assert.equal(git('for-each-ref', '--format=%(objectname)', 'refs/git-stave/backups'), before)
     await f
       .locator('.commit.selected .msg')
       .filter({ hasText: 'feat: tune worker batch size' })
@@ -362,7 +367,7 @@ try {
       await applyBatch('branch:main from-side', 'Revert')
       assert.equal(git('rev-parse', 'HEAD^{tree}'), tree)
       assert.equal(git('status', '--porcelain'), '')
-      assert.equal(git('for-each-ref', '--format=%(refname)', 'refs/gitflow/backups').split('\n').length, 3)
+      assert.equal(git('for-each-ref', '--format=%(refname)', 'refs/git-stave/backups').split('\n').length, 3)
       console.log(
         'Verified native cancellation, multiple repositories, empty history, safe HTML, cherry-pick and revert'
       )
@@ -389,7 +394,7 @@ try {
       await confirm.click({ timeout: 8000 })
       await f
         .locator('dialog .error')
-        .filter({ hasText: 'refs/gitflow/backups/' })
+        .filter({ hasText: 'refs/git-stave/backups/' })
         .waitFor({ timeout: 30000 })
       assert.equal(git('rev-parse', 'CHERRY_PICK_HEAD'), disputed)
       assert.equal(git('rev-parse', 'HEAD'), beforeConflict)
@@ -407,11 +412,11 @@ try {
         .first()
         .click({ timeout: 8000 })
       await wait(() => git('rev-parse', 'HEAD') !== beforeConflict, 120)
-      await wait(() => !existsSync(join(workspace, '.git', 'gitflow-write.lock')), 120)
+      await wait(() => !existsSync(join(workspace, '.git', 'git-stave-write.lock')), 120)
       assert.equal(git('rev-parse', 'HEAD~'), beforeConflict)
       assert.equal(readFileSync(file, 'utf8'), resolved)
       assert.equal(git('status', '--porcelain'), '')
-      assert.equal(git('for-each-ref', '--format=%(refname)', 'refs/gitflow/backups').split('\n').length, 4)
+      assert.equal(git('for-each-ref', '--format=%(refname)', 'refs/git-stave/backups').split('\n').length, 4)
       git('fsck', '--full')
       console.log('Verified conflict stop, staged resolution, native Continue and final repository integrity')
     }
@@ -449,7 +454,7 @@ try {
   console.error(e, dir)
   for (const p of browser?.contexts().flatMap((c) => c.pages()) ?? []) {
     for (const frame of p.frames()) {
-      // Only log text from the generated fixture's Git Flow view, not the IDE.
+      // Only log text from the generated fixture's Git Stave view, not the IDE.
       const view = frame.locator('main .workspace, main .toast, main .empty')
       const state = await view.allTextContents().catch(() => [])
       if (state.length) console.error('Fixture state', state.join(' ').slice(0, 1000))
@@ -480,6 +485,6 @@ try {
   await browser?.close().catch(() => {})
   for (let i = 0; i < 80 && child.exitCode === null; i++) await sleep(100)
   if (child.exitCode === null) child.kill()
-  if (process.env.GITFLOW_KEEP_TEST_DIR !== '1')
+  if (process.env.GIT_STAVE_KEEP_TEST_DIR !== '1')
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 }

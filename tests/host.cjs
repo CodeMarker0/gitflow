@@ -2,7 +2,7 @@ const v = require('vscode')
 const fs = require('node:fs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
-const dir = process.env.GITFLOW_TEST_DIR
+const dir = process.env.GIT_STAVE_TEST_DIR
 const mark = (file, content = '') => fs.writeFileSync(path.join(dir, file), content)
 async function waitFor(name) {
   for (let i = 0; i < 1200; i++) {
@@ -13,15 +13,17 @@ async function waitFor(name) {
 }
 exports.run = async () => {
   try {
-    const ext = v.extensions.getExtension('codemarker0.gitflow-history-graph')
+    const ext = v.extensions.getExtension('codemarker0.git-stave')
     assert.ok(ext)
+    assert.equal(ext.packageJSON.displayName, 'Git Stave')
+    assert.ok(ext.packageJSON.contributes.commands.every((c) => c.category === 'Git Stave'))
     await ext.activate()
     const cmds = await v.commands.getCommands()
     for (const id of ['open', 'history', 'line', 'toggleBlame', 'recover'])
-      assert.ok(cmds.includes('gitflow.' + id))
+      assert.ok(cmds.includes('gitStave.' + id))
     const uri = v.Uri.joinPath(v.workspace.workspaceFolders[0].uri, 'src', 'demo.ts')
     const doc = await v.workspace.openTextDocument(uri)
-    const full = !!process.env.GITFLOW_FULL
+    const full = !!process.env.GIT_STAVE_FULL
     if (full) {
       const root = v.workspace.workspaceFolders[0].uri
       const large = await v.workspace.openTextDocument(v.Uri.joinPath(root, 'large.txt'))
@@ -44,7 +46,7 @@ exports.run = async () => {
         lastHover = hovers
           .flatMap((h) => h.contents.map((c) => (typeof c === 'string' ? c : c.value)))
           .join('\n')
-        return lastHover.includes('gitflow.line') || lastHover.includes('Show in commit graph')
+        return lastHover.includes('gitStave.line') || lastHover.includes('Show in commit graph')
       }
       const verifyBlame = async () => {
         for (let n = 0; n < 15; n++) {
@@ -54,10 +56,10 @@ exports.run = async () => {
         throw Error('Inline blame did not resume: ' + lastHover.slice(0, 500))
       }
       await verifyBlame()
-      await v.commands.executeCommand('gitflow.toggleBlame')
+      await v.commands.executeCommand('gitStave.toggleBlame')
       await new Promise((r) => setTimeout(r, 500))
       assert.ok(!(await hasBlame()))
-      await v.commands.executeCommand('gitflow.toggleBlame')
+      await v.commands.executeCommand('gitStave.toggleBlame')
       await verifyBlame()
       await ed.edit((b) => b.insert(new v.Position(0, 0), '// edited'))
       assert.equal(doc.isDirty, true)
@@ -66,7 +68,7 @@ exports.run = async () => {
       ed.selection = new v.Selection(0, 1, 0, 1)
       await verifyBlame()
     }
-    await v.commands.executeCommand('gitflow.line')
+    await v.commands.executeCommand('gitStave.line')
     mark(
       'ready',
       JSON.stringify({
@@ -92,7 +94,7 @@ exports.run = async () => {
       mark('native', newDoc.getText())
     }
     await waitFor('next')
-    await v.commands.executeCommand('gitflow.history', uri)
+    await v.commands.executeCommand('gitStave.history', uri)
     mark('history')
     if (full) {
       await waitFor('dirty-request')
@@ -107,25 +109,25 @@ exports.run = async () => {
       await v.window.showTextDocument(dirty)
       await v.commands.executeCommand('workbench.action.files.revert')
       assert.ok(!dirty.isDirty)
-      await v.commands.executeCommand('gitflow.history', uri)
+      await v.commands.executeCommand('gitStave.history', uri)
       mark('clean-ready')
     }
     await waitFor('done')
-    if (Number(process.env.GITFLOW_MEMORY)) {
-      const cycles = Number(process.env.GITFLOW_CYCLES)
+    if (Number(process.env.GIT_STAVE_MEMORY)) {
+      const cycles = Number(process.env.GIT_STAVE_CYCLES)
       const heap = [],
         rss = []
       for (let i = 0; i <= cycles; i++) {
         await v.commands.executeCommand('workbench.action.closeActiveEditor')
         await new Promise((res) => setTimeout(res, 350))
         const tabs = v.window.tabGroups.all.flatMap((group) => group.tabs)
-        assert.ok(!tabs.some((tab) => tab.label === 'Git Flow'), 'Git Flow tab was retained after close')
+        assert.ok(!tabs.some((tab) => tab.label === 'Git Stave'), 'Git Stave tab was retained after close')
         const sample = process.memoryUsage()
         heap.push(sample.heapUsed)
         rss.push(sample.rss)
         if (i === cycles) break
         mark('opening' + i, String(Date.now()))
-        await v.commands.executeCommand('gitflow.open')
+        await v.commands.executeCommand('gitStave.open')
         await waitFor('view' + i)
       }
       mark('rss', JSON.stringify(rss))

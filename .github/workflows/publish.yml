@@ -1,4 +1,4 @@
-name: Git Flow Marketplace
+name: Git Stave Marketplace
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: gitflow-${{ github.ref }}
+  group: git-stave-${{ github.ref }}
   cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 jobs:
@@ -47,21 +47,21 @@ jobs:
         id: package
         run: |
           npm run package
-          unzip -t gitflow.vsix
+          unzip -t git-stave.vsix
           icon=$(node -p "require('./package.json').icon")
-          unzip -p gitflow.vsix "extension/$icon" | cmp - "$icon"
+          unzip -p git-stave.vsix "extension/$icon" | cmp - "$icon"
           for file in extension.cjs ui.js style.css codicon.ttf; do
-            unzip -p gitflow.vsix "extension/dist/$file" | cmp - "dist/$file"
+            unzip -p git-stave.vsix "extension/dist/$file" | cmp - "dist/$file"
           done
-          if unzip -Z1 gitflow.vsix | grep -E '(^|/)(designs|artifacts|node_modules|tests|\.git|\.env)(/|$)'; then
+          if unzip -Z1 git-stave.vsix | grep -E '(^|/)(designs|artifacts|node_modules|tests|\.git|\.env)(/|$)'; then
             echo "::error::Unexpected files in VSIX."
             exit 1
           fi
-          echo "digest=$(sha256sum gitflow.vsix | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "digest=$(sha256sum git-stave.vsix | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: gitflow-vsix
-          path: gitflow.vsix
+          name: git-stave-vsix
+          path: git-stave.vsix
           if-no-files-found: error
           retention-days: 30
 
@@ -80,14 +80,14 @@ jobs:
           cache: npm
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: gitflow-vsix
+          name: git-stave-vsix
       - name: Verify VSIX and VS Code, then run isolated end-to-end tests
         shell: pwsh
         env:
           EXPECTED_SHA256: ${{ needs.build.outputs.digest }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if ((Get-FileHash gitflow.vsix).Hash -ne $env:EXPECTED_SHA256) { throw 'VSIX mismatch' }
+          if ((Get-FileHash git-stave.vsix).Hash -ne $env:EXPECTED_SHA256) { throw 'VSIX mismatch' }
           npm ci --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $archive = Join-Path $env:RUNNER_TEMP 'vscode.zip'
@@ -103,7 +103,7 @@ jobs:
   publish:
     name: Publish to Visual Studio Marketplace
     needs: [build, installed]
-    if: github.repository == 'CodeMarker0/gitflow' && github.ref_type == 'tag'
+    if: github.repository == 'CodeMarker0/git-stave' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -120,10 +120,10 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: gitflow-vsix
+          name: git-stave-vsix
       - name: Verify and publish the tested package with OIDC
         env:
           EXPECTED_SHA256: ${{ needs.build.outputs.digest }}
         run: |
-          echo "$EXPECTED_SHA256  gitflow.vsix" | sha256sum --check -
-          ./node_modules/.bin/vsce publish --oidc --packagePath gitflow.vsix
+          echo "$EXPECTED_SHA256  git-stave.vsix" | sha256sum --check -
+          ./node_modules/.bin/vsce publish --oidc --packagePath git-stave.vsix

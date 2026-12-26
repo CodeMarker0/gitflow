@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 async function run(t: TestContext, format: string, crlf: string) {
-  const g = new Fixture(await mkdtemp(join(tmpdir(), 'gitflow-matrix-')))
+  const g = new Fixture(await mkdtemp(join(tmpdir(), 'git-stave-matrix-')))
   try {
     try {
       await g.exec('init', '-q', '-b', '主线', '--object-format=' + format)
@@ -19,7 +19,7 @@ async function run(t: TestContext, format: string, crlf: string) {
     }
     for (const [k, v] of Object.entries({
       'user.name': '测 试',
-      'user.email': 'gitflow@example.org',
+      'user.email': 'git-stave@example.org',
       'core.hooksPath': '.git/hooks',
       'commit.gpgsign': 'false',
       'core.autocrlf': crlf,

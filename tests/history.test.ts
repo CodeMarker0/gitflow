@@ -90,7 +90,7 @@ test('detached HEAD, exact primary history, first parent and excluded recovery r
   await g.exec('branch', '-d', 'other')
   await g.exec('checkout', '--detach', '-q', root)
   const hidden = await g.add('hidden', 'private')
-  await g.exec('update-ref', 'refs/gitflow/backups/t', hidden)
+  await g.exec('update-ref', 'refs/git-stave/backups/t', hidden)
   await g.exec('checkout', '--detach', '-q', merge)
   const tip = await g.add('this detached tip', 'file')
   const m = await metadata(g)

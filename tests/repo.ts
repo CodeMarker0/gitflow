@@ -46,7 +46,7 @@ export class Fixture extends Git {
   }
 }
 export async function fixture() {
-  const g = new Fixture(await mkdtemp(join(tmpdir(), 'gitflow-')))
+  const g = new Fixture(await mkdtemp(join(tmpdir(), 'git-stave-')))
   await g.exec('init', '-q', '-b', 'main')
   for (const [name, value] of Object.entries({
     'user.email': 'alex@example.org',

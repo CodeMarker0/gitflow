@@ -10,7 +10,7 @@ const bridge: Bridge = {
   post: (m) => api.postMessage(m),
   load: () => {
     try {
-      const state = api.getState() ?? JSON.parse(localStorage.getItem('gitflow-layout') ?? '{}')
+      const state = api.getState() ?? JSON.parse(localStorage.getItem('git-stave-layout') ?? '{}')
       return state && typeof state === 'object' && !Array.isArray(state) ? state : {}
     } catch {
       return {}
@@ -19,7 +19,7 @@ const bridge: Bridge = {
   save: (s) => {
     api.setState(s)
     try {
-      localStorage.setItem('gitflow-layout', JSON.stringify(s))
+      localStorage.setItem('git-stave-layout', JSON.stringify(s))
     } catch {
       /* The panel state remains available. */
     }

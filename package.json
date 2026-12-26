@@ -1,13 +1,13 @@
 {
-  "name": "gitflow-history-graph",
-  "displayName": "Git Flow — History & Diff",
+  "name": "git-stave",
+  "displayName": "Git Stave",
   "icon": "media/icon.png",
   "publisher": "codemarker0",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "%description%",
   "repository": {
     "type": "git",
-    "url": "https://github.com/CodeMarker0/gitflow.git"
+    "url": "https://github.com/CodeMarker0/git-stave.git"
   },
   "license": "UNLICENSED",
   "engines": {
@@ -33,63 +33,63 @@
   "contributes": {
     "commands": [
       {
-        "command": "gitflow.open",
+        "command": "gitStave.open",
         "title": "%open%",
-        "category": "Git Flow",
+        "category": "Git Stave",
         "icon": "$(git-graph)"
       },
       {
-        "command": "gitflow.history",
+        "command": "gitStave.history",
         "title": "%history%",
-        "category": "Git Flow",
+        "category": "Git Stave",
         "icon": "$(history)"
       },
       {
-        "command": "gitflow.line",
+        "command": "gitStave.line",
         "title": "%line%",
-        "category": "Git Flow",
+        "category": "Git Stave",
         "icon": "$(git-commit)"
       },
       {
-        "command": "gitflow.recover",
+        "command": "gitStave.recover",
         "title": "%recover%",
-        "category": "Git Flow",
+        "category": "Git Stave",
         "icon": "$(discard)"
       },
       {
-        "command": "gitflow.toggleBlame",
+        "command": "gitStave.toggleBlame",
         "title": "%toggleBlame%",
-        "category": "Git Flow",
+        "category": "Git Stave",
         "icon": "$(blame)"
       }
     ],
     "menus": {
       "scm/title": [
         {
-          "command": "gitflow.open",
+          "command": "gitStave.open",
           "when": "scmProvider == git",
           "group": "navigation@10"
         }
       ],
       "explorer/context": [
         {
-          "command": "gitflow.history",
+          "command": "gitStave.history",
           "when": "resourceScheme == file",
-          "group": "gitflow@1"
+          "group": "gitStave@1"
         }
       ],
       "editor/context": [
         {
-          "command": "gitflow.line",
+          "command": "gitStave.line",
           "when": "resourceScheme == file",
-          "group": "gitflow@1"
+          "group": "gitStave@1"
         }
       ]
     },
     "configuration": {
-      "title": "Git Flow",
+      "title": "Git Stave",
       "properties": {
-        "gitflow.inlineBlame": {
+        "gitStave.inlineBlame": {
           "type": "string",
           "enum": [
             "auto",
@@ -116,7 +116,7 @@
     "bench:memory": "node --expose-gc --import tsx tests/footprint.mjs",
     "bench": "tsx tests/bench.ts",
     "vscode:prepublish": "npm run build",
-    "package": "vsce package --no-dependencies --githubBranch master --out gitflow.vsix"
+    "package": "vsce package --no-dependencies --githubBranch master --out git-stave.vsix"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
@@ -136,5 +136,19 @@
     "vue": "^3.5.48",
     "vue-tsc": "^3.4.4",
     "zod": "^4.6.7"
+  },
+  "keywords": [
+    "git stave",
+    "git graph",
+    "git history",
+    "git log",
+    "diff",
+    "blame",
+    "squash",
+    "cherry-pick"
+  ],
+  "homepage": "https://github.com/CodeMarker0/git-stave#readme",
+  "bugs": {
+    "url": "https://github.com/CodeMarker0/git-stave/issues"
   }
 }

@@ -1,4 +1,4 @@
-# Git Flow 0.1.5 代码资产安全验收
+# Git Stave 0.1.5 代码资产安全验收
 
 本轮关注写入失败、恢复误判和误操作造成的风险。所有 Git 写入测试都在临时仓库进行。VS Code 安装测试使用独立用户数据和扩展目录。测试不会把插件安装到日常使用的配置中。
 
@@ -48,7 +48,7 @@ node --import tsx tests/index-check.ts
 
 ## 验证记录
 
-[0.1.5 发布任务](https://github.com/CodeMarker0/gitflow/actions/runs/51792179333) 对提交 `9a3d4f7` 执行了 62 项 Node 测试，零失败、零跳过。Windows 本地也通过这 62 项，类型检查、Lint 和浏览器断言通过。Windows 安装版验证覆盖了冲突解决、原生继续和最终仓库完整性检查。发布产物的 SHA-256 为 `743f3895fcd364fa6e4e59fd79729a726807feba81be07c40419e5d21eee27ba`。
+[0.1.5 发布任务](https://github.com/CodeMarker0/git-stave/actions/runs/51792179333) 对提交 `9a3d4f7` 执行了 62 项 Node 测试，零失败、零跳过。Windows 本地也通过这 62 项，类型检查、Lint 和浏览器断言通过。Windows 安装版验证覆盖了冲突解决、原生继续和最终仓库完整性检查。发布产物的 SHA-256 为 `743f3895fcd364fa6e4e59fd79729a726807feba81be07c40419e5d21eee27ba`。
 
 随后加入的 [2 项进程退出测试](../tests/interruption.test.ts) 使用同一版运行代码。子进程在备份创建后或分支更新后的记录保存阶段调用 `process.exit`，跳过正常清理。两例都验证原提交能从备份引用读取、文件树不变、工作区干净、遗留锁阻止二次写入，并通过 `git fsck --full`。锁需由使用者核对实际进程和 Git 状态后处理。
 
@@ -72,6 +72,6 @@ node --import tsx tests/index-check.ts
 ## 参考与边界
 
 - [Git 索引标记说明](https://git-scm.com/docs/git-ls-files) 和 [update-index](https://git-scm.com/docs/git-update-index) 用于设计隐藏修改测试。[Git 的双树合并规则](https://git-scm.com/docs/git-read-tree) 和 [带旧值检查的引用更新](https://git-scm.com/docs/git-update-ref) 用于设计还原路径。还原期间若出现外部写入，分支可能保持不动而文件及索引已更新。此时应核对两个引用和实际文件，保留现场。
-- [GitHub Desktop 用户提出的丢弃后撤销问题](https://github.com/desktop/desktop/issues/16143) 提醒我们验证丢弃操作的可恢复范围。[IntelliJ IDEA 对受保护分支的撤销限制](https://www.jetbrains.com/help/idea/undo-changes.html) 用于对照已发布历史的保护。Git Flow 仅能依据本地已有的引用判断，无法确认服务器的实时状态。
-- Git Flow 的锁约束同一仓库中的插件写入。它无法锁住外部程序、其他编辑器窗口或自定义 Git 钩子。请勿同时写入。保留的 Git 引用只覆盖已经提交的内容。未保存的编辑、被忽略文件和磁盘故障需要独立备份。
+- [GitHub Desktop 用户提出的丢弃后撤销问题](https://github.com/desktop/desktop/issues/16143) 提醒我们验证丢弃操作的可恢复范围。[IntelliJ IDEA 对受保护分支的撤销限制](https://www.jetbrains.com/help/idea/undo-changes.html) 用于对照已发布历史的保护。Git Stave 仅能依据本地已有的引用判断，无法确认服务器的实时状态。
+- Git Stave 的锁约束同一仓库中的插件写入。它无法锁住外部程序、其他编辑器窗口或自定义 Git 钩子。请勿同时写入。保留的 Git 引用只覆盖已经提交的内容。未保存的编辑、被忽略文件和磁盘故障需要独立备份。
 - 通过注入工作区记录失败、外部更新、操作重启和标记变化来模拟故障。未实测物理断电、磁盘损坏、网络文件系统、macOS、WSL 或 Remote SSH 真机，测试结果不能作为零数据丢失的承诺。

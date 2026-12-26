@@ -155,7 +155,7 @@ test('quoted literals survive removal of other chips, including reserved syntax 
     assert.throws(() => parse(s))
 })
 test('safe CLI when Git is missing, directory has no repo, malformed records and output limits', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'gitflow-empty-'))
+  const dir = await mkdtemp(join(tmpdir(), 'git-stave-empty-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   await assert.rejects(new Git(dir, join(dir, 'missing-git')).run(['--version']), /Cannot start Git/)
   await assert.rejects(metadata(new Git(dir)), /not a git repository/)
@@ -189,7 +189,7 @@ test('incremental decoder accepts all UTF-8 cuts, empty fields and many concurre
   assert.match(await g.line(['--version']), /git version/)
 })
 test('SHA-256 repos include 64-digit IDs through history, review, diff, patch and blame', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'gitflow-256-'))
+  const dir = await mkdtemp(join(tmpdir(), 'git-stave-256-'))
   const g = new Fixture(dir)
   t.after(() => g.close())
   try {

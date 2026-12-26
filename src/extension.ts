@@ -45,7 +45,7 @@ const keyOf = (path: string) =>
     .update(process.platform === 'win32' ? directory(path).toLowerCase() : directory(path))
     .digest('hex')
     .slice(0, 24)
-const command = 'gitflow.'
+const command = 'gitStave.'
 const here = (cwd: string, file: string) => relative(cwd, file).split(sep).join('/')
 const trust = () => {
   if (!v.workspace.isTrusted) throw Error(t('Trust the workspace to run Git.'))
@@ -53,6 +53,7 @@ const trust = () => {
 
 export function activate(context: v.ExtensionContext) {
   const { subscriptions } = context
+  const brand: string = context.extension.packageJSON.displayName
   let api: API | undefined
   let ready = false
   let panel: v.WebviewPanel | undefined, initial: Target | undefined
@@ -164,7 +165,7 @@ export function activate(context: v.ExtensionContext) {
   // explicitly reviewed blob, never a second copy of up to 50 large files.
   const docs = new Map<string, () => Promise<string>>()
   subscriptions.push(
-    v.workspace.registerTextDocumentContentProvider('gitflow-blob', {
+    v.workspace.registerTextDocumentContentProvider('git-stave-blob', {
       provideTextDocumentContent: (uri) => docs.get(uri.toString())?.() ?? '',
     }),
     v.workspace.onDidCloseTextDocument((doc) => docs.delete(doc.uri.toString()))
@@ -172,7 +173,7 @@ export function activate(context: v.ExtensionContext) {
   async function editor(g: Git, f: Change, signal: AbortSignal) {
     const blob = (rev: string | null, file: string, side: string) => {
       const uri = v.Uri.from({
-        scheme: 'gitflow-blob',
+        scheme: 'git-stave-blob',
         path: '/' + file,
         query: keyOf(g.cwd) + '-' + (rev ?? 'empty') + side,
       })
@@ -306,7 +307,7 @@ export function activate(context: v.ExtensionContext) {
             const b = await v.window.withProgress(
               {
                 location: v.ProgressLocation.Notification,
-                title: 'Git Flow · ' + t('Updating branch'),
+                title: brand + ' · ' + t('Updating branch'),
               },
               () => op.execute(req.token, req.message)
             )
@@ -348,7 +349,7 @@ export function activate(context: v.ExtensionContext) {
     }
     initial = target
     const dir = v.Uri.joinPath(context.extensionUri, 'dist')
-    const p = (panel = v.window.createWebviewPanel('gitflow.graph', 'Git Flow', v.ViewColumn.Active, {
+    const p = (panel = v.window.createWebviewPanel('gitStave.graph', brand, v.ViewColumn.Active, {
       enableScripts: true,
       localResourceRoots: [dir],
       retainContextWhenHidden: true,
@@ -402,7 +403,7 @@ export function activate(context: v.ExtensionContext) {
         try {
           await run(uri)
         } catch (e) {
-          void v.window.showErrorMessage('Git Flow · ' + error(e))
+          void v.window.showErrorMessage(brand + ' · ' + error(e))
         }
       })
     )
@@ -419,7 +420,7 @@ export function activate(context: v.ExtensionContext) {
     const op = manager(root, g)
     const entries = op.ledger.read()
     if (!entries.length) {
-      void v.window.showInformationMessage(t('No Git Flow backups in this workspace.'))
+      void v.window.showInformationMessage(t('No Git Stave backups in this workspace.'))
       return
     }
     const phases: Record<Backup['phase'], string> = {
@@ -503,7 +504,7 @@ export function activate(context: v.ExtensionContext) {
     trust()
     await op.recover(b.ref, answer.mode)
     send({ type: 'refresh' })
-    void v.window.showInformationMessage('Git Flow · ' + label + ' ✓')
+    void v.window.showInformationMessage(brand + ' · ' + label + ' ✓')
   }
   register('recover', () => recover())
   register('open', () => open())
@@ -533,7 +534,7 @@ export function activate(context: v.ExtensionContext) {
     after: { color: new v.ThemeColor('descriptionForeground'), margin: '0 0 0 3em', fontStyle: 'italic' },
   })
   const active = () => {
-    const opt = v.workspace.getConfiguration('gitflow').get<string>('inlineBlame', 'auto')
+    const opt = v.workspace.getConfiguration('gitStave').get<string>('inlineBlame', 'auto')
     return (
       opt === 'on' ||
       (opt === 'auto' && !v.workspace.getConfiguration('git').get('blame.editorDecoration.enabled', false))
@@ -584,8 +585,8 @@ export function activate(context: v.ExtensionContext) {
         if (ctl.signal.aborted) return
         const hover = new v.MarkdownString()
         hover.appendText(item.author + ' · ' + item.title + '\n\n')
-        hover.appendMarkdown('[' + t('Show in commit graph') + '](command:gitflow.line)')
-        hover.isTrusted = { enabledCommands: ['gitflow.line'] }
+        hover.appendMarkdown('[' + t('Show in commit graph') + '](command:gitStave.line)')
+        hover.isTrusted = { enabledCommands: ['gitStave.line'] }
         hoverInfo = { uri: ed.document.uri.toString(), line: ln - 1, hover }
         const end = ed.document.lineAt(ln - 1).range.end
         ed.setDecorations(decoration, [
@@ -613,7 +614,7 @@ export function activate(context: v.ExtensionContext) {
   register('toggleBlame', () => {
     trust()
     return v.workspace
-      .getConfiguration('gitflow')
+      .getConfiguration('gitStave')
       .update('inlineBlame', active() ? 'off' : 'on', v.ConfigurationTarget.Workspace)
   })
   subscriptions.push(

@@ -1,8 +1,8 @@
-# Git Flow 0.1.2 回归与性能验证
+# Git Stave 0.1.2 回归与性能验证
 
-本轮从已在 Marketplace 安装验证的 `0.1.1`（`384903d`）出发，在隔离的临时仓库中复现缺陷。测试在 Windows 10、Intel Core i5-8265U、Node.js 24.13.1、Git 2.41.0.windows.3、VS Code 1.96.4 和本机 Chrome 上执行。实际参考的市场扩展 ID 为 `codemarker0.gitflow-history-graph`。历史版本的包校验值仅适用于各自的构建。
+本轮从已在 Marketplace 安装验证的 `0.1.1`（`384903d`）出发，在隔离的临时仓库中复现缺陷。测试在 Windows 10、Intel Core i5-8265U、Node.js 24.13.1、Git 2.41.0.windows.3、VS Code 1.96.4 和本机 Chrome 上执行。历史版本的包校验值仅适用于各自的构建。
 
-[0.1.2 发布运行](https://github.com/CodeMarker0/gitflow/actions/runs/51621616603) 在标签 `v0.1.2`（`15eb6c6`）上执行。Linux 的 38 项 Node 测试全部通过，零跳过，浏览器测试通过。Windows 作业安装相同的 Linux 构建产物并跑通全部实机断言。发布作业核对的 VSIX SHA-256 为 `7dd750e2d7fdbb46700552ff0dc1635e5dea21122894c91df9822cd56b85a022`。Windows 本地构建和 CI 构建来自同一份代码，打包时间和文件格式可造成二进制摘要不同。
+[0.1.2 发布运行](https://github.com/CodeMarker0/git-stave/actions/runs/51621616603) 在标签 `v0.1.2`（`15eb6c6`）上执行。Linux 的 38 项 Node 测试全部通过，零跳过，浏览器测试通过。Windows 作业安装相同的 Linux 构建产物并跑通全部实机断言。发布作业核对的 VSIX SHA-256 为 `7dd750e2d7fdbb46700552ff0dc1635e5dea21122894c91df9822cd56b85a022`。Windows 本地构建和 CI 构建来自同一份代码，打包时间和文件格式可造成二进制摘要不同。
 
 ## 可复现检查
 
@@ -63,7 +63,7 @@
 
 ### 60 次连续开关
 
-用 `npm run test:host -- --installed --memory=100000 --cycles=60` 对本机同一版 VSIX 连续创建、加载提交、等待差异、关闭并检查标签页。每轮关闭后间隔 350 毫秒。60 次均通过，未残留 Git Flow 标签页。结果文件为 `artifacts/host-100000-60x.json`。
+用 `npm run test:host -- --installed --memory=100000 --cycles=60` 对本机同一版 VSIX 连续创建、加载提交、等待差异、关闭并检查标签页。每轮关闭后间隔 350 毫秒。60 次均通过，未残留提交图标签页。结果文件为 `artifacts/host-100000-60x.json`。
 
 | 指标 | 实测 |
 | --- | --- |

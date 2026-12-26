@@ -194,7 +194,7 @@ const bridge: Bridge = {
           order: req.action === 'revert' ? req.ids : req.ids.slice().reverse(),
           head: hash(0),
           branch: meta.branch,
-          backup: 'refs/gitflow/backups/20261224-182052',
+          backup: 'refs/git-stave/backups/20261224-182052',
           token: 'demo',
           message: 'fix(cache): bound Redis retries and share connection pools',
           replay: params.has('long') ? commits.slice(0, 32).map((c) => c.id) : [],

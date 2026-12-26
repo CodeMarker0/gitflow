@@ -156,7 +156,7 @@ export default {
   'No active operation. Backup retained at {0}': '没有可继续的操作。已保留备份 {0}',
   'No changed files': '没有文件变更',
   'No commits here yet': '暂无提交',
-  'No Git Flow backups in this workspace.': '此工作区还没有 Git Flow 备份。',
+  'No Git Stave backups in this workspace.': '此工作区还没有 Git Stave 备份。',
   'No Git repository': '没有 Git 仓库',
   'No matching commits': '未找到匹配提交',
   'No matching operation in progress.': '未检测到对应的操作。',
@@ -189,8 +189,8 @@ export default {
   'Replayed tree or parent differs. Original branch untouched.': '重放树或父提交不一致，原分支未更新。',
   Repository: '仓库',
   'Repository closed': '仓库已关闭',
-  'Repository locked. Check other windows and gitflow-write.lock.':
-    '仓库正在使用中，请检查其他窗口和 gitflow-write.lock。',
+  'Repository locked. Check other windows and git-stave-write.lock.':
+    '仓库正在使用中，请检查其他窗口和 git-stave-write.lock。',
   'Repository root changed': '仓库根目录已变更',
   'Reselect the commit.': '请重新选择提交。',
   'Restore from More → Recovery & backups': '可从更多 → 恢复与备份还原',

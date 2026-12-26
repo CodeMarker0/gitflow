@@ -90,7 +90,7 @@ test('recovery protects conflict resolutions, untracked files and unstaged edits
   await restart().recover(ref, 'restore')
   assert.equal(await file(g), 'ours\n')
 })
-test('an old recovery record cannot abort an identical new operation started outside Git Flow', async (t) => {
+test('an old recovery record cannot abort an identical new operation started outside Git Stave', async (t) => {
   const { g, ref, restart, incoming } = await conflict(t)
   await g.exec('cherry-pick', '--abort')
   await assert.rejects(g.exec('cherry-pick', incoming))
@@ -109,7 +109,7 @@ test('restore never rewinds a different branch checked out while saving the resu
   let switched = false
   g.run = async (args, opt) => {
     const result = await original(args, opt)
-    if (args[0] === 'update-ref' && args[1].startsWith('refs/gitflow/results/')) {
+    if (args[0] === 'update-ref' && args[1].startsWith('refs/git-stave/results/')) {
       await g.exec('checkout', '-qb', 'other')
       switched = true
     }
@@ -217,7 +217,7 @@ test('two simultaneous writes from separate managers can change a branch only on
   ])
   assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
   assert.equal(await g.exec('rev-parse', 'HEAD~'), root)
-  assert.equal(await g.exec('for-each-ref', '--format=%(objectname)', 'refs/gitflow/backups'), b)
+  assert.equal(await g.exec('for-each-ref', '--format=%(objectname)', 'refs/git-stave/backups'), b)
   assert.equal(await g.exec('status', '--porcelain'), '')
   await g.exec('fsck', '--full')
 })
@@ -225,7 +225,7 @@ test('a second unexpected write between preview and recovery cannot match an old
   const { g, ledger, ops, root } = await setup(t)
   const a = await g.add('one')
   const after = await g.add('another tool wrote this')
-  const ref = 'refs/gitflow/backups/123-1234abcd'
+  const ref = 'refs/git-stave/backups/123-1234abcd'
   await g.exec('update-ref', ref, root)
   await ledger.write([
     { branch: 'main', before: root, after, ref, action: 'cherry-pick', order: [a], phase: 'done' },
