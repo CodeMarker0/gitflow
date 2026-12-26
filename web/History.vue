@@ -14,11 +14,12 @@ const p = defineProps<{
   folded: Set<string>
   more: boolean
   busy: boolean
+  expanded: boolean
   compact: boolean
   small: boolean
 }>()
 const emit = defineEmits<{
-  select: [index: number, shift: boolean, toggle: boolean, open?: boolean]
+  select: [index: number, shift: boolean, toggle: boolean, activate?: boolean]
   more: []
   copy: [s: string]
   locate: [id: string]
@@ -34,10 +35,20 @@ const height = ref(0),
   scroll = ref(0),
   hover = ref(-1)
 const size = computed(() => p.prefs.row)
-const first = computed(() => Math.max(0, Math.floor(scroll.value / size.value) - 5))
+// Only one commit can be expanded, so mapping virtual row offsets stays O(1).
+const detailAt = computed(() => (p.expanded ? selectedIndex.value : -1))
+const maxHeight = computed(() => Math.max(150, height.value - size.value * 2))
+const gap = computed(() => (detailAt.value < 0 ? 0 : Math.min(p.prefs.detailHeight, maxHeight.value)))
+const offset = (i: number) => i * size.value + (i > detailAt.value ? gap.value : 0)
+function indexAt(y: number) {
+  const at = detailAt.value
+  if (at < 0 || y < (at + 1) * size.value) return Math.floor(y / size.value)
+  return Math.max(at, Math.floor((y - gap.value) / size.value))
+}
+const first = computed(() => Math.max(0, indexAt(scroll.value) - 5))
 const end = computed(() => {
   void p.version
-  return Math.min(p.rows.length, Math.ceil((scroll.value + height.value) / size.value) + 5)
+  return Math.min(p.rows.length, indexAt(scroll.value + height.value) + 6)
 })
 const visible = computed(() => {
   void p.version
@@ -110,7 +121,7 @@ function paint() {
   const colors = [0, 1, 2, 3, 4].map((n) => style.getPropertyValue('--rail' + n).trim())
   const selected = style.getPropertyValue('--selected').trim()
   const color = (n: number) => colors[n % 5]
-  const y = (i: number) => step * (i + first.value + 0.5) - scroll.value
+  const y = (i: number) => offset(i + first.value) + step / 2 - scroll.value
   const rows = visible.value
   rows.forEach((r, i) => {
     const node = r.node
@@ -125,6 +136,7 @@ function paint() {
       ctx.beginPath()
       ctx.moveTo(a, top)
       ctx.bezierCurveTo(a, top + step * 0.55, b, top + step * 0.45, b, top + step)
+      if (i + first.value === detailAt.value) ctx.lineTo(b, top + step + gap.value)
       ctx.stroke()
     }
   })
@@ -159,7 +171,7 @@ function draw() {
 }
 function move(e: MouseEvent) {
   const bounds = canvas.value!.getBoundingClientRect()
-  const i = Math.floor((e.clientY - bounds.top + scroll.value) / size.value)
+  const i = indexAt(e.clientY - bounds.top + scroll.value)
   const lane = Math.round((e.clientX - bounds.left - 16) / pitch.value)
   const node = p.rows[i]?.node
   hover.value =
@@ -174,19 +186,29 @@ function scrollChanged() {
 function go(i: number, focus = false) {
   const el = scroller.value
   if (!el || i < 0) return
-  const top = i * size.value
-  if (top < el.scrollTop || top + size.value > el.scrollTop + el.clientHeight)
-    el.scrollTop = Math.max(0, top - el.clientHeight * 0.38)
+  const top = offset(i)
+  const bottom = top + size.value + (detailAt.value === i ? gap.value : 0)
+  if (top < el.scrollTop || top >= el.scrollTop + el.clientHeight)
+    el.scrollTop = Math.max(
+      0,
+      top - Math.min(el.clientHeight * 0.38, Math.max(0, el.clientHeight - (bottom - top)))
+    )
+  else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = Math.min(top, bottom - el.clientHeight)
   if (focus) el.focus({ preventScroll: true })
   scrollChanged()
 }
-function restore(value: number) {
+function restore(value: number, index?: number) {
   if (scroller.value) {
-    scroller.value.scrollTop = value
+    scroller.value.scrollTop = (index === undefined ? 0 : offset(index)) + value
     scrollChanged()
   }
 }
-defineExpose({ go, restore, top: () => scroller.value?.scrollTop ?? 0 })
+function position() {
+  const top = scroller.value?.scrollTop ?? 0
+  const index = indexAt(top)
+  return { top, index, within: top - offset(index) }
+}
+defineExpose({ go, restore, position })
 function key(e: KeyboardEvent) {
   if (!p.rows.length || e.altKey || e.metaKey || e.ctrlKey) return
   const i = selectedIndex.value
@@ -204,8 +226,8 @@ function key(e: KeyboardEvent) {
     e.preventDefault()
     const n = Math.min(Math.max(index, 0), p.rows.length - 1)
     emit('select', n, e.shiftKey, false)
-    go(n)
-  } else if (e.key === 'Enter' && i >= 0) {
+    nextTick(() => go(n))
+  } else if ((e.key === 'Enter' || e.key === ' ') && i >= 0) {
     e.preventDefault()
     emit('select', i, false, false, true)
   }
@@ -230,7 +252,17 @@ onUnmounted(() => {
   window.removeEventListener('resize', draw)
 })
 watch(
-  () => [p.version, p.flat, p.selected, graphWidth.value, size.value, hover.value, height.value],
+  () => [
+    p.version,
+    p.flat,
+    p.selected,
+    graphWidth.value,
+    size.value,
+    hover.value,
+    height.value,
+    detailAt.value,
+    gap.value,
+  ],
   () => nextTick(draw)
 )
 function refTitle(id: string) {
@@ -297,8 +329,8 @@ function when(c: Commit) {
         @mousemove="!flat && move($event)"
         @mouseleave="hover = -1"
       >
-        <div :style="{ height: rows.length * size + 'px' }">
-          <div :style="{ transform: 'translateY(' + first * size + 'px)' }">
+        <div :style="{ height: rows.length * size + gap + 'px' }">
+          <div :style="{ transform: 'translateY(' + offset(first) + 'px)' }">
             <div
               v-for="({ commit: c }, i) in visible"
               :key="c.id"
@@ -307,6 +339,8 @@ function when(c: Commit) {
               :aria-selected="selected.has(c.id)"
               :aria-label="[c.title, c.author, c.date, c.id, t('Parents'), ...c.parents].join(' ')"
               class="grid commit"
+              :style="first + i === detailAt ? { marginBottom: gap + 'px' } : undefined"
+              :aria-controls="first + i === detailAt ? 'commit-detail' : undefined"
               :class="{
                 selected: selected.has(c.id),
                 match: matches.has(c.id),
@@ -315,10 +349,9 @@ function when(c: Commit) {
               @click="
                 (ev: MouseEvent) => {
                   scroller?.focus({ preventScroll: true })
-                  emit('select', first + i, ev.shiftKey, ev.metaKey || ev.ctrlKey)
+                  emit('select', first + i, ev.shiftKey, ev.metaKey || ev.ctrlKey, true)
                 }
               "
-              @dblclick="emit('select', first + i, false, false, true)"
               @contextmenu.prevent="emit('menu', $event, c)"
             >
               <span class="subject">
@@ -380,6 +413,30 @@ function when(c: Commit) {
               </div>
             </div>
           </div>
+        </div>
+        <div
+          v-if="detailAt >= 0"
+          id="commit-detail"
+          class="inline-review"
+          role="region"
+          :aria-label="t('Commit details')"
+          :style="{
+            top: (detailAt + 1) * size + 'px',
+            height: gap + 'px',
+            left: compact ? 0 : graphWidth + 'px',
+          }"
+          @mousemove.stop="hover = -1"
+        >
+          <slot name="details" />
+          <Split
+            :model-value="gap"
+            @update:model-value="prefs.detailHeight = $event"
+            :min="150"
+            :max="maxHeight"
+            :reset="320"
+            horizontal
+            :label="t('Inspector size')"
+          />
         </div>
       </div>
       <canvas

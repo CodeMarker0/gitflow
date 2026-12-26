@@ -67,7 +67,7 @@
           {
             "id": "search",
             "title": "Find a commit",
-            "description": "Type a keyword in the graph’s search box. Combine **author:Alex** and **path:src/** to filter by author and folder.",
+            "description": "Choose a branch, author, date or path in the toolbar. Type a keyword to narrow the results.",
             "media": {
               "image": "media/welcome/search.svg",
               "altText": "Filtering commits by author and folder."
@@ -76,7 +76,7 @@
           {
             "id": "review",
             "title": "Review a change",
-            "description": "Select a commit to see its files and diff. Hold **Shift** and click another commit to review a range.",
+            "description": "Click a commit to see the files and diff below it. Click again to collapse, or **Shift**-click another commit to review a range.",
             "media": {
               "image": "media/welcome/review.svg",
               "altText": "A selected commit with a file diff showing one removed line and one added line."
@@ -119,7 +119,7 @@
           {
             "id": "search",
             "title": "查找提交",
-            "description": "在提交图的搜索框中输入关键词。组合使用 **author:Alex** 和 **path:src/**，按作者和目录筛选。",
+            "description": "在工具栏选择分支、作者、日期或路径，再输入关键词缩小范围。",
             "media": {
               "image": "media/welcome/search.svg",
               "altText": "按作者和目录筛选提交。"
@@ -128,7 +128,7 @@
           {
             "id": "review",
             "title": "查看代码改动",
-            "description": "选择一条提交，查看文件列表和逐行差异。按住 **Shift** 点击另一条提交，即可查看这段历史的净变化。",
+            "description": "点击提交，在该行下方查看文件和差异，再点一次收起。按住 **Shift** 点击另一条提交可对比一段历史。",
             "media": {
               "image": "media/welcome/review.svg",
               "altText": "选中提交后，差异视图展示一行删除和一行新增的代码。"

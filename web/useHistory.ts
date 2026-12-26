@@ -1,11 +1,13 @@
 import { ref, shallowRef, computed, watch, nextTick, triggerRef } from 'vue'
 import type { Commit, Meta, Target, Review, Change, Repo, Response, Bridge } from '../src/protocol'
-import { parse, quote } from '../src/query'
+import { parse, quote, serialize, type Term } from '../src/query'
 import { Graph } from '../src/graph'
 import { client, t, locale, defaults, type Row } from './client'
 import type History from './History.vue'
 type View = {
   top: number
+  within: number
+  expanded: boolean
   ids: string[]
   path?: string
   ln?: number
@@ -21,7 +23,7 @@ export function useHistory(bridge: Bridge) {
   const width = ref(innerWidth),
     height = ref(innerHeight)
   const small = computed(() => width.value < 680),
-    detail = ref(false)
+    inspecting = ref(false)
   const stored = bridge.load(),
     prefs = ref(defaults())
   watch(
@@ -40,6 +42,10 @@ export function useHistory(bridge: Bridge) {
     find = ref(false),
     syntax = ref(''),
     showBack = ref(false)
+  const filters = ref<Term[]>([])
+  const draft = computed(() =>
+    [input.value.trim(), ...filters.value.map(serialize)].filter(Boolean).join(' ')
+  )
   const terms = computed(() => parse(query.value, locale.value)),
     flat = computed(() => !!query.value && !find.value && !showBack.value)
   const list = shallowRef<Row[]>([]),
@@ -62,7 +68,6 @@ export function useHistory(bridge: Bridge) {
     reviewError = ref(''),
     toast = ref(''),
     line = ref<number>()
-  const inspecting = computed(() => (small.value ? detail.value : prefs.value.inspect))
   const ids = computed(() => [...selected.value])
   const names = shallowRef<string[]>([])
   let graph = new Graph(),
@@ -121,6 +126,7 @@ export function useHistory(bridge: Bridge) {
         matches.value = new Set()
         selected.value = new Set()
         query.value = input.value = ''
+        filters.value = []
         searching.value = false
         more.value = false
         clearReview()
@@ -170,13 +176,17 @@ export function useHistory(bridge: Bridge) {
         r.data.files.find((f) => f.path === path || f.old === path) ??
         r.data.files.find((f) => f.add >= 0 && !f.submodule && f.add + f.del > 0) ??
         r.data.files[0]
-      if (f) preview(f, false, f.path === path ? ln : undefined)
+      if (f && inspecting.value) preview(f, false, f.path === path ? ln : undefined)
       if (path && ln && f?.path !== path) say(t('Line could not be mapped to this diff.'))
     })
   }
-  function select(index: number, shift = false, toggle = false, open = false, source?: Target) {
+  function select(index: number, shift = false, toggle = false, activate = false, source?: Target) {
     const c = rows.value[index]?.commit
     if (!c) return
+    if (activate && !shift && !toggle && inspecting.value && current.value?.id === c.id) {
+      close()
+      return
+    }
     const next = new Set<string>()
     if (shift) {
       if (Math.abs(anchor - index) >= 500) {
@@ -200,17 +210,19 @@ export function useHistory(bridge: Bridge) {
     selected.value = next
     current.value = next.size === 1 ? rows.value.find((r) => next.has(r.commit.id))?.commit : undefined
     parent.value = 0
-    if (small.value && !shift && !toggle) detail.value = true
-    if (open || next.size > 1) prefs.value.inspect = true
+    if (activate || source || next.size > 1) inspecting.value = true
+    if (activate) nextTick(() => table.value?.go(index))
     inspect(source?.path, source?.line)
   }
   function snapshot(): View {
-    const top = table.value?.top() ?? 0
+    const { top, index, within } = table.value?.position() ?? { top: 0, index: 0, within: 0 }
     return {
       top,
+      within,
+      expanded: inspecting.value,
       scope: scope.value,
       first: prefs.value.first,
-      topId: rows.value[Math.floor(top / prefs.value.row)]?.commit.id,
+      topId: rows.value[index]?.commit.id,
       ids: ids.value,
       path: file.value?.path,
       ln: line.value,
@@ -228,7 +240,7 @@ export function useHistory(bridge: Bridge) {
         )
     anchor = i
     current.value = selectedRows.length > 1 ? undefined : all[i]?.commit
-    if (!all.length) detail.value = false
+    inspecting.value = !!view?.expanded && selectedRows.length > 0
     selected.value = new Set(
       (selectedRows.length ? selectedRows : all.slice(i, i + 1)).map((r) => r.commit.id)
     )
@@ -237,7 +249,9 @@ export function useHistory(bridge: Bridge) {
     nextTick(() => {
       if (view) {
         const n = all.findIndex((r) => r.commit.id === view.topId)
-        table.value?.restore(n < 0 ? view.top : n * prefs.value.row + (view.top % prefs.value.row))
+        if (n < 0) table.value?.restore(view.top)
+        else
+          table.value?.restore(inspecting.value ? view.within : Math.min(view.within, prefs.value.row - 1), n)
       } else {
         table.value?.restore(0)
         if (prefer) table.value?.go(i)
@@ -279,10 +293,7 @@ export function useHistory(bridge: Bridge) {
       target = undefined
       return
     }
-    if (target?.line) {
-      detail.value = true
-      prefs.value.inspect = true
-    }
+    inspecting.value = true
     const item = target
     target = undefined
     select(index, false, false, false, item)
@@ -376,9 +387,9 @@ export function useHistory(bridge: Bridge) {
   function choose(key: string, initial?: Target) {
     rpc.reset()
     clearTimeout(timer)
+    filters.value = []
     root.value = key
     prefs.value = { ...defaults(), ...(stored[key] as object) }
-    if (height.value < 520) prefs.value.inspect = false
     if (initial?.id) prefs.value.first = false
     target = initial
     meta.value = undefined
@@ -386,7 +397,7 @@ export function useHistory(bridge: Bridge) {
     list.value = []
     hits.value = []
     folded.value.clear()
-    detail.value = false
+    inspecting.value = false
     selected.value = new Set()
     current.value = undefined
     clearReview()
@@ -442,16 +453,16 @@ export function useHistory(bridge: Bridge) {
       'search'
     )
   }
-  function submit(s = input.value) {
+  function submit(s?: string, nextFilters = s === undefined ? filters.value : []) {
     clearTimeout(timer)
     rpc.cancel('search')
     searching.value = false
     syntax.value = ''
     desiredQuery = query.value
-    input.value = s
-    if (small.value) detail.value = false
+    if (s !== undefined) input.value = s
+    filters.value = nextFilters
     showBack.value = false
-    const text = s.trim()
+    const text = draft.value
     if (text.length > 8192) {
       syntax.value = t('Query exceeds 8192 characters')
       return
@@ -530,7 +541,6 @@ export function useHistory(bridge: Bridge) {
     rebuild()
   }
   function changeScope(s: string) {
-    if (small.value) detail.value = false
     scope.value = s
     requested = loaded.length
     page(snapshot(), undefined, true)
@@ -544,13 +554,20 @@ export function useHistory(bridge: Bridge) {
       })
   }
   function close() {
-    detail.value = false
-    if (!small.value) prefs.value.inspect = false
+    inspecting.value = false
+    if (ids.value.length <= 1) clearReview()
+    else if (data.value) {
+      rpc.cancel('diff')
+      checking.value = false
+      file.value = undefined
+      patch.value = undefined
+    }
   }
   function open() {
-    prefs.value.inspect = true
-    detail.value = true
+    if (!ids.value.length) return
+    inspecting.value = true
     inspect()
+    nextTick(() => table.value?.go(rows.value.findIndex((r) => r.commit.id === ids.value.at(-1))))
   }
   function copy(text: string) {
     call({ op: 'copy', text })
@@ -561,10 +578,6 @@ export function useHistory(bridge: Bridge) {
       if (file.value) preview(file.value)
     }
   )
-  watch(small, (narrow) => {
-    if (narrow) detail.value = false
-    else if (prefs.value.inspect && !data.value && ids.value.length) inspect()
-  })
   function start() {
     call({ op: 'init' })
   }
@@ -582,11 +595,12 @@ export function useHistory(bridge: Bridge) {
     width,
     height,
     small,
-    detail,
     prefs,
     scope,
     input,
     query,
+    filters,
+    draft,
     find,
     syntax,
     showBack,

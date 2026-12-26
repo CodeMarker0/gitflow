@@ -22,7 +22,9 @@ Git Stave uses the Git installation on the workspace host. It does not run Git i
 
 ## Search commits
 
-Press `Ctrl+F` or `⌘F` in the graph. Type your search or pick an author, date, path or branch from **Filters**. Put double quotes around values containing spaces.
+Use the branch, author, date and path menus in the toolbar. The date menu offers today, the last 7 or 30 days and custom ranges. Press `Ctrl+F` or `⌘F` to edit keywords without losing those filters. Click a filter chip to remove it.
+
+You can also type a complete query. Put double quotes around values containing spaces.
 
 | Find | Query |
 | --- | --- |
@@ -47,7 +49,8 @@ Use `gitStave.inlineBlame` to choose `auto`, `on` or `off`. Auto hides Git Stave
 
 | Action | Result |
 | --- | --- |
-| Press ↑ or ↓, then Enter | Select a commit and open the inspector |
+| Click a commit | Expand the files and diff just below the row. Click again to collapse. |
+| Press ↑ or ↓, then Enter or Space | Move between commits and toggle details |
 | Use arrow keys in the file list or double-click a file | Move between files or open VS Code’s diff editor |
 | Shift-click a range | Review the combined changes and export a single net patch |
 | Ctrl-click or ⌘-click individual commits | Toggle selection. For separate commits, review changes individually and export their patches in sequence. File counts use unique paths. |
@@ -58,7 +61,7 @@ For a merge, Git Stave compares against the first parent by default. Choose anot
 
 Open **Branch navigator** to favorite branches and pin lanes. Use the arrow on a merge row to fold an eligible side branch. **Layout** controls first-parent history, the inspector, columns and row height.
 
-Drag a divider to resize, double-click to reset it or focus it and use the arrow keys. Above 1500 px, you can use **Side by side**. Below 680 px, click a commit to see its details and press `Esc` to go back.
+Drag a divider to resize, double-click to reset it or focus it and use the arrow keys. Details scroll with the selected commit. In narrow windows, use the file dropdown to switch between changes.
 
 ## Organize local commits
 

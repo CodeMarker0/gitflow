@@ -10,7 +10,6 @@ const p = defineProps<{
   patch?: Extract<Response, { type: 'diff' }>
   prefs: Prefs
   parent: number
-  small: boolean
   error: string
   line?: number
 }>()
@@ -99,17 +98,29 @@ watch(
     await nextTick()
     if (!viewer.value) return
     viewer.value.scrollTo(0, 0)
-    if (p.line) viewer.value.querySelector('.target-line')?.scrollIntoView({ block: 'center' })
+    if (p.line) {
+      const row = viewer.value.querySelector<HTMLElement>('.target-line')
+      if (row) viewer.value.scrollTop = row.offsetTop - viewer.value.clientHeight / 2
+    }
   }
 )
 watch(index, () =>
-  nextTick(() => root.value?.querySelector('.file.active')?.scrollIntoView({ block: 'nearest' }))
+  nextTick(() => {
+    const el = root.value?.querySelector<HTMLElement>('.file.active')
+    const list = el?.parentElement
+    if (!el || !list) return
+    if (el.offsetTop < list.scrollTop) list.scrollTop = el.offsetTop
+    else if (el.offsetTop + el.offsetHeight > list.scrollTop + list.clientHeight)
+      list.scrollTop = el.offsetTop + el.offsetHeight - list.clientHeight
+  })
 )
 const fileCount = computed(() => new Set(p.data?.files.map((f) => f.path)).size)
-const summary = computed(
-  () =>
-    p.commit?.title ??
-    (p.data?.linear ? t('Net changes') : t('Changes by commit')) +
+const summary = computed(() =>
+  p.commit
+    ? [p.commit.author, p.commit.email, new Date(p.commit.date).toLocaleString(document.documentElement.lang)]
+        .filter(Boolean)
+        .join('  ·  ')
+    : (p.data?.linear ? t('Net changes') : t('Changes by commit')) +
       ' · ' +
       t(fileCount.value === 1 ? '{0} file' : '{0} files', fileCount.value)
 )
@@ -117,10 +128,7 @@ const summary = computed(
 <template>
   <section ref="root" class="inspector">
     <div class="summary bar">
-      <button v-if="small" class="icon" :title="t('Back (Esc)')" @click="emit('close')">
-        <Icon name="arrow-left" />
-      </button>
-      <Icon v-else name="git-commit" />
+      <Icon :name="commit ? 'person' : 'git-compare'" />
       <span class="ellipsis summary-title" :title="summary">{{ summary }}</span>
       <button v-if="commit" class="mini mono" :title="t('Copy SHA')" @click="emit('copy', commit.id)">
         {{ short(commit.id) }}<Icon name="copy" />
@@ -146,8 +154,8 @@ const summary = computed(
       >
         <Icon name="go-to-file" />
       </button>
-      <button v-if="!small" class="icon" :title="t('Collapse inspector')" @click="emit('close')">
-        <Icon name="chevron-down" />
+      <button class="icon" :title="t('Collapse inspector')" @click="emit('close')">
+        <Icon name="chevron-up" />
       </button>
     </div>
     <div v-if="error" class="empty error">{{ error }}</div>

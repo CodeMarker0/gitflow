@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, shallowRef, ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import type { Bridge, Commit, Action, Plan, Response, Summary } from '../src/protocol'
-import { serialize, quote } from '../src/query'
-import { short, t } from './client'
+import { serialize, quote, parse, type Term } from '../src/query'
+import { short, t, locale } from './client'
 import History from './History.vue'
 import Inspector from './Inspector.vue'
 import { useHistory } from './useHistory'
@@ -15,11 +15,12 @@ const {
   width,
   height,
   small,
-  detail,
   prefs,
   scope,
   input,
   query,
+  filters,
+  draft,
   find,
   syntax,
   showBack,
@@ -79,6 +80,9 @@ const bar = ref<HTMLInputElement>(),
   y = ref(0),
   context = ref<Commit>()
 const editing = ref<number[]>([])
+let values: Term[] = []
+const fieldError = ref('')
+let trigger: HTMLElement | undefined
 const author = ref(''),
   path = ref(''),
   branch = ref(''),
@@ -86,17 +90,23 @@ const author = ref(''),
   endDay = ref(''),
   noMerge = ref(false),
   refFilter = ref('')
-const side = computed(() => width.value > 1500 && prefs.value.side && inspecting.value)
 const nav = computed(() => prefs.value.nav && !small.value)
 const available = computed(() => width.value - (nav.value ? prefs.value.navWidth : 0))
-const area = computed(() => (side.value ? available.value : height.value - 40 - (query.value ? 30 : 0)))
-const compact = computed(() => (side.value ? available.value * prefs.value.ratio : available.value) < 960)
-const scopeLabel = computed(() =>
-  scope.value === 'all'
-    ? t('All branches')
-    : scope.value === 'current'
-      ? t('Current branch')
-      : scope.value.replace(/^refs\/[^/]+\//, '')
+const compact = computed(() => available.value < 960)
+const branchTerm = computed(() =>
+  terms.value
+    .filter((term) => term.key === 'branch')
+    .map((term) => term.value)
+    .join(', ')
+)
+const scopeLabel = computed(
+  () =>
+    branchTerm.value ||
+    (scope.value === 'all'
+      ? t('All branches')
+      : scope.value === 'current'
+        ? t('Current branch')
+        : scope.value.replace(/^refs\/[^/]+\//, ''))
 )
 const groups = computed(() =>
   ['favorites', 'heads', 'remotes', 'tags'].map((kind, i) => ({
@@ -132,6 +142,7 @@ function toggleOption(list: string[], item: string) {
   else list.push(item)
 }
 function hide() {
+  if (popup.value?.contains(document.activeElement)) trigger?.focus({ preventScroll: true })
   menu.value = ''
 }
 function dismiss() {
@@ -150,24 +161,34 @@ function show(name: string, e: MouseEvent, c?: Commit) {
   }
   menu.value = name
   context.value = c
-  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  trigger = e.currentTarget as HTMLElement
+  const rect = trigger.getBoundingClientRect()
+  fieldError.value = ''
   x.value = c ? e.clientX : rect.left
   y.value = c ? e.clientY : rect.bottom + 4
-  if (name === 'filter') {
-    loadAuthors()
+  if (isField(name) || name === 'filter') {
+    if (name === 'authorFilter' || name === 'filter') loadAuthors()
+    try {
+      values = parse(draft.value, locale.value)
+    } catch {
+      hide()
+      submit()
+      bar.value?.focus()
+      return
+    }
     editing.value = []
     const field = (keys: string[]) => {
-      const index = terms.value.findIndex((a) => keys.includes(a.key))
+      const index = values.findIndex((a) => keys.includes(a.key))
       if (index === -1) return ''
       editing.value.push(index)
-      return terms.value[index].value
+      return values[index].value
     }
     author.value = field(['author', 'me'])
     path.value = field(['path'])
     branch.value = field(['branch'])
-    startDay.value = terms.value.find((a) => a.key === 'after')?.value ?? ''
-    endDay.value = terms.value.find((a) => a.key === 'before')?.value ?? ''
-    noMerge.value = terms.value.some((a) => a.key === 'exclude')
+    startDay.value = values.find((a) => a.key === 'after')?.value ?? ''
+    endDay.value = values.find((a) => a.key === 'before')?.value ?? ''
+    noMerge.value = values.some((a) => a.key === 'exclude')
   }
   refFilter.value = ''
   nextTick(() => {
@@ -175,11 +196,97 @@ function show(name: string, e: MouseEvent, c?: Commit) {
     if (!el) return
     x.value = Math.max(4, Math.min(x.value, innerWidth - el.offsetWidth - 6))
     y.value = Math.max(4, Math.min(y.value, innerHeight - el.offsetHeight - 6))
-    el.querySelector<HTMLElement>('input,button')?.focus()
+    const focus = el.querySelector<HTMLElement>('input') ?? el.querySelector<HTMLElement>('button')
+    focus?.focus({ preventScroll: true })
+    if (focus instanceof HTMLInputElement && focus.type === 'text') focus.select()
   })
 }
+const fields = computed(() =>
+  [
+    { id: 'authorFilter', label: t('Author'), icon: 'person', keys: ['author', 'me'] },
+    { id: 'dateFilter', label: t('Date'), icon: 'calendar', keys: ['after', 'before'] },
+    { id: 'pathFilter', label: t('Path'), icon: 'folder', keys: ['path'] },
+  ].map((item) => {
+    const selected = terms.value.filter((a) => item.keys.includes(a.key))
+    const value =
+      item.id === 'dateFilter' && selected.length
+        ? (selected.find((a) => a.key === 'after')?.value || '…') +
+          ' – ' +
+          (selected.find((a) => a.key === 'before')?.value || '…')
+        : selected.map((a) => a.value).join(', ')
+    return { ...item, value }
+  })
+)
+const isField = (name: string) => fields.value.some((item) => item.id === name)
+const paths = computed(() =>
+  Array.from(new Set(data.value?.files.map((f) => f.path)))
+    .filter((p) => p.toLowerCase().includes(path.value.toLowerCase()))
+    .slice(0, 8)
+)
+function setField(keys: string[], additions: Term[]) {
+  let raw: Term[]
+  try {
+    raw = parse(input.value, locale.value)
+  } catch {
+    submit()
+    hide()
+    bar.value?.focus()
+    return
+  }
+  try {
+    parse(additions.map(serialize).join(' '), locale.value)
+  } catch (e) {
+    fieldError.value = (e as Error).message
+    return
+  }
+  const keep = (term: Term) => !keys.includes(term.key)
+  submit(raw.filter(keep).map(serialize).join(' '), [...filters.value.filter(keep), ...additions])
+  hide()
+}
+function removeTerm(index: number) {
+  // Chips describe the last accepted query, never overwrite an in-flight edit.
+  if (draft.value !== query.value) return
+  const rawCount = terms.value.length - filters.value.length
+  submit(
+    terms.value
+      .slice(0, rawCount)
+      .filter((_, i) => i !== index)
+      .map(serialize)
+      .join(' '),
+    filters.value.filter((_, i) => i + rawCount !== index)
+  )
+}
+function applyField(clear = false) {
+  const field = fields.value.find((item) => item.id === menu.value)
+  if (!field) return
+  const next: Term[] = []
+  if (!clear) {
+    if (menu.value === 'authorFilter' && author.value.trim())
+      next.push({ key: author.value.trim() === '@me' ? 'me' : 'author', value: author.value.trim() })
+    if (menu.value === 'pathFilter' && path.value) next.push({ key: 'path', value: path.value })
+    if (menu.value === 'dateFilter') {
+      if (startDay.value) next.push({ key: 'after', value: startDay.value })
+      if (endDay.value) next.push({ key: 'before', value: endDay.value })
+    }
+  }
+  setField(field.keys, next)
+}
+function recent(days: number) {
+  const day = new Date()
+  const localDay = () =>
+    [
+      day.getFullYear(),
+      String(day.getMonth() + 1).padStart(2, '0'),
+      String(day.getDate()).padStart(2, '0'),
+    ].join('-')
+  day.setDate(day.getDate() - days + 1)
+  startDay.value = localDay()
+  day.setDate(day.getDate() + days)
+  endDay.value = localDay()
+  applyField()
+}
 function apply() {
-  const q = terms.value
+  const q = values
     .filter((a, i) => !editing.value.includes(i) && !['after', 'before', 'exclude'].includes(a.key))
     .map(serialize)
   if (author.value.trim()) q.push(author.value === '@me' ? '@me' : 'author:' + quote(author.value.trim()))
@@ -193,10 +300,15 @@ function apply() {
 }
 function scopeTo(s: string) {
   hide()
+  if (branchTerm.value) setField(['branch'], [])
   changeScope(s)
 }
 function keyboard(e: KeyboardEvent) {
-  if (e.key === 'Escape' && e.target instanceof HTMLInputElement && menu.value === 'filter') {
+  if (
+    e.key === 'Escape' &&
+    e.target instanceof HTMLInputElement &&
+    (menu.value === 'filter' || isField(menu.value))
+  ) {
     hide()
     e.preventDefault()
     return
@@ -204,9 +316,8 @@ function keyboard(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     if (dialog.value) dismiss()
     else if (menu.value) hide()
-    else if (small.value && detail.value) close()
     else if (showBack.value) back()
-    else if (input.value || query.value) submit('')
+    else if (draft.value || query.value || syntax.value) submit('')
     else if (inspecting.value) close()
     else return
     e.preventDefault()
@@ -222,7 +333,7 @@ function keyboard(e: KeyboardEvent) {
 }
 function planFor(a: Action) {
   hide()
-  if (input.value.trim() !== query.value || busy.value) return
+  if (draft.value !== query.value || busy.value) return
   if (dialog.value || !ids.value.length || writing.value) return
   const key = selectionKey.value
   action.value = a
@@ -337,10 +448,6 @@ onUnmounted(() => {
         ><Icon name="chevron-down" />
       </button>
       <span class="divider" />
-      <button class="scope" :title="scopeLabel" aria-haspopup="menu" @click="show('scope', $event)">
-        <Icon name="git-branch" /><span class="ellipsis">{{ scopeLabel }}</span
-        ><Icon name="chevron-down" />
-      </button>
       <span v-if="meta?.shallow" class="warning" :title="t('Only locally available commits are shown')">{{
         t('Shallow')
       }}</span>
@@ -348,16 +455,18 @@ onUnmounted(() => {
         <Icon name="search" />
         <input
           ref="bar"
+          name="search"
+          autocomplete="off"
           v-model="input"
           spellcheck="false"
           :aria-label="t('Search history')"
-          :placeholder="small ? t('Search') : t('Search commits, author, path or SHA')"
+          :placeholder="small ? t('Search') : t('Search commits…')"
           @input="type"
-          @keydown.enter.prevent="find && input === query ? step($event.shiftKey ? -1 : 1) : submit()"
+          @keydown.enter.prevent="find && draft === query ? step($event.shiftKey ? -1 : 1) : submit()"
           @keydown.down.prevent="focusFirst"
         />
         <kbd v-if="!input && !compact">{{ mac ? '⌘ F' : 'Ctrl F' }}</kbd>
-        <button v-if="input" class="icon" :title="t('Clear search (Esc)')" @click="submit('')">
+        <button v-if="input" class="icon" :title="t('Clear search (Esc)')" @click="submit('', filters)">
           <Icon name="close" />
         </button>
         <button class="mode" :class="{ on: find }" :title="t('Switch between Filter and Find')" @click="mode">
@@ -365,9 +474,35 @@ onUnmounted(() => {
         </button>
         <div v-if="syntax" role="alert" class="syntax">{{ syntax }}</div>
       </div>
+      <div class="facets bar" role="group" :aria-label="t('Filters')">
+        <button
+          class="scope"
+          :class="{ on: scope !== 'all' || branchTerm }"
+          :title="scopeLabel"
+          aria-haspopup="dialog"
+          :aria-expanded="menu === 'scope'"
+          @click="show('scope', $event)"
+        >
+          <Icon name="git-branch" /><span class="ellipsis">{{ scopeLabel }}</span
+          ><Icon name="chevron-down" />
+        </button>
+        <button
+          v-for="item in fields"
+          :key="item.id"
+          :class="['facet', item.id, { on: item.value || menu === item.id }]"
+          :title="item.label + (item.value ? ' · ' + item.value : '')"
+          :aria-label="item.label"
+          aria-haspopup="dialog"
+          :aria-expanded="menu === item.id"
+          @click="show(item.id, $event)"
+        >
+          <Icon :name="item.icon" /><span class="ellipsis">{{ item.value || item.label }}</span
+          ><Icon name="chevron-down" />
+        </button>
+      </div>
       <button
         class="icon"
-        :class="{ on: menu === 'filter' || query }"
+        :class="{ on: menu === 'filter' || terms.some((a) => a.key === 'exclude') }"
         aria-haspopup="dialog"
         :title="t('Filters')"
         @click="show('filter', $event)"
@@ -381,6 +516,7 @@ onUnmounted(() => {
       <button class="icon" aria-haspopup="menu" :title="t('More actions')" @click="show('more', $event)">
         <Icon name="ellipsis" />
       </button>
+      <div v-if="progress" class="progress"></div>
     </header>
     <div v-if="query" class="conditions bar">
       <button v-if="showBack" class="back" @click="back">
@@ -392,14 +528,8 @@ onUnmounted(() => {
           :key="i"
           class="chip"
           :title="serialize(term)"
-          @click="
-            submit(
-              terms
-                .filter((_, j) => j !== i)
-                .map(serialize)
-                .join(' ')
-            )
-          "
+          :disabled="draft !== query"
+          @click="removeTerm(i)"
         >
           <span class="ellipsis">{{ serialize(term) }}</span><Icon name="close" />
         </button>
@@ -417,7 +547,6 @@ onUnmounted(() => {
       ></template>
       <button class="link" @click="submit('')">{{ t('Clear all') }}</button>
     </div>
-    <div v-if="progress" class="progress"></div>
     <div v-if="error || !meta" class="empty">
       <template v-if="!busy">
         <Icon :name="error ? 'warning' : 'repo'" />
@@ -461,121 +590,110 @@ onUnmounted(() => {
         </aside>
         <Split v-model="prefs.navWidth" :min="150" :max="340" :reset="190" :label="t('Navigator width')" />
       </template>
-      <div class="panes" :class="{ side }">
-        <div
-          v-show="!small || !detail"
-          class="upper"
-          :style="{ flex: inspecting && ids.length && !small ? '0 0 ' + prefs.ratio * 100 + '%' : '1' }"
+      <div class="upper">
+        <History
+          ref="table"
+          :rows="rows"
+          :version="version"
+          :prefs="prefs"
+          :meta="meta"
+          :flat="flat"
+          :selected="selected"
+          :expanded="inspecting"
+          :matches="matches"
+          :folded="folded"
+          :more="more"
+          :busy="busy"
+          :compact="compact"
+          :small="small"
+          @select="select"
+          @more="page()"
+          @copy="copy"
+          @locate="locate"
+          @fold="fold"
+          @menu="(e, c) => show('context', e, c)"
+          @pick="scopeTo"
         >
-          <History
-            ref="table"
-            :rows="rows"
-            :version="version"
-            :prefs="prefs"
-            :meta="meta"
-            :flat="flat"
-            :selected="selected"
-            :matches="matches"
-            :folded="folded"
-            :more="more"
-            :busy="busy"
-            :compact="compact"
-            :small="small"
-            @select="select"
-            @more="page()"
-            @copy="copy"
-            @locate="locate"
-            @fold="fold"
-            @menu="(e, c) => show('context', e, c)"
-            @pick="scopeTo"
-          >
-            <div v-if="!rows.length && !busy && !searching" class="empty">
-              <Icon :name="query ? 'search' : 'git-commit'" />
-              <strong>{{ query ? t('No matching commits') : t('No commits here yet') }}</strong>
-              <span>{{
-                query
-                  ? t('Try a shorter message or remove a filter.')
-                  : t('Create your first commit, then refresh.')
-              }}</span>
-              <button v-if="query" class="link" @click="submit('')">
-                {{ t('Clear filters') }}
-              </button>
-            </div>
-          </History>
-          <div v-if="ids.length > 1" class="multi bar">
-            <span
-              >{{ t('{0} selected', ids.length)
-              }}<span v-if="data"> · {{ t(count === 1 ? '{0} file' : '{0} files', count) }}</span></span
-            >
-            <button class="icon" :title="t('Copy SHAs')" @click="copy(ids.join('\n'))">
-              <Icon name="copy" />
-            </button>
-            <button
-              class="icon"
-              :disabled="!data"
-              :title="t('Copy messages')"
-              @click="copy(data!.messages.join('\n\n'))"
-            >
-              <Icon name="comment" />
-            </button>
-            <button class="icon" :title="t('Export patch')" @click="call({ op: 'patch', ids })">
-              <Icon name="export" />
-            </button>
-            <button
-              v-for="a in actions"
-              :key="a"
-              :disabled="!data || busy || input.trim() !== query"
-              @click="planFor(a)"
-            >
-              {{ actionName(a) }}
-            </button>
-            <button
-              v-if="width <= 470"
-              class="icon"
-              aria-haspopup="menu"
-              :title="t('More actions')"
-              @click="show('more', $event)"
-            >
-              <Icon name="ellipsis" />
-            </button>
-            <button v-if="small" class="icon" :title="t('Inspector')" @click="open">
-              <Icon name="arrow-right" />
+          <div v-if="!rows.length && !busy && !searching" class="empty">
+            <Icon :name="query ? 'search' : 'git-commit'" />
+            <strong>{{ query ? t('No matching commits') : t('No commits here yet') }}</strong>
+            <span>{{
+              query
+                ? t('Try a shorter message or remove a filter.')
+                : t('Create your first commit, then refresh.')
+            }}</span>
+            <button v-if="query" class="link" @click="submit('')">
+              {{ t('Clear filters') }}
             </button>
           </div>
+          <template #details
+            ><Inspector
+              :data="data"
+              :file="file"
+              :commit="current"
+              :patch="patch"
+              :prefs="prefs"
+              :parent="parent"
+              :error="reviewError"
+              :line="line"
+              @pick="preview"
+              @close="close"
+              @parent="setParent"
+              @full="openInfo"
+              @editor="(f) => call({ op: 'editor', file: f })"
+              @copy="copy"
+              @large="file && preview(file, true)"
+              @filter="pickPath"
+          /></template>
+        </History>
+        <div v-if="ids.length > 1" class="multi bar">
+          <span
+            >{{ t('{0} selected', ids.length)
+            }}<span v-if="data"> · {{ t(count === 1 ? '{0} file' : '{0} files', count) }}</span></span
+          >
+          <button class="icon" :title="t('Copy SHAs')" @click="copy(ids.join('\n'))">
+            <Icon name="copy" />
+          </button>
+          <button
+            class="icon"
+            :disabled="!data"
+            :title="t('Copy messages')"
+            @click="copy(data!.messages.join('\n\n'))"
+          >
+            <Icon name="comment" />
+          </button>
+          <button class="icon" :title="t('Export patch')" @click="call({ op: 'patch', ids })">
+            <Icon name="export" />
+          </button>
+          <button
+            v-for="a in actions"
+            :key="a"
+            :disabled="!data || busy || draft !== query"
+            @click="planFor(a)"
+          >
+            {{ actionName(a) }}
+          </button>
+          <button
+            v-if="width <= 470"
+            class="icon"
+            aria-haspopup="menu"
+            :title="t('More actions')"
+            @click="show('more', $event)"
+          >
+            <Icon name="ellipsis" />
+          </button>
         </div>
-        <Split
-          v-if="inspecting && ids.length && !small"
-          v-model="prefs.ratio"
-          :min="0.23"
-          :max="0.82"
-          :reset="0.6"
-          :size="area"
-          :horizontal="!side"
-          :label="t('Inspector size')"
-        />
-        <Inspector
-          v-if="inspecting && ids.length"
-          :data="data"
-          :file="file"
-          :commit="current"
-          :patch="patch"
-          :prefs="prefs"
-          :parent="parent"
-          :small="small"
-          :error="reviewError"
-          :line="line"
-          @pick="preview"
-          @close="close"
-          @parent="setParent"
-          @full="openInfo"
-          @editor="(f) => call({ op: 'editor', file: f })"
-          @copy="copy"
-          @large="file && preview(file, true)"
-          @filter="pickPath"
-        />
       </div>
     </div>
-    <div v-if="menu" ref="popup" class="popup" :class="menu" :style="{ top: y + 'px', left: x + 'px' }">
+    <div
+      v-if="menu"
+      ref="popup"
+      :role="isField(menu) || menu === 'filter' || menu === 'scope' ? 'dialog' : undefined"
+      :aria-label="isField(menu) ? fields.find((item) => item.id === menu)?.label : t('Filters')"
+      class="popup"
+      :class="menu"
+      :style="{ top: y + 'px', left: x + 'px' }"
+    >
       <template v-if="menu === 'repo'"
         ><button
           v-for="r in repos"
@@ -603,6 +721,93 @@ onUnmounted(() => {
           </button>
         </template>
       </template>
+      <form v-if="isField(menu)" class="field-form" @submit.prevent="applyField()">
+        <template v-if="menu === 'authorFilter'">
+          <label
+            >{{ t('Author or email')
+            }}<input
+              v-model="author"
+              name="author"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Alex Li"
+          /></label>
+          <div class="suggestions">
+            <button
+              type="button"
+              @click="
+                () => {
+                  author = '@me'
+                  applyField()
+                }
+              "
+            >
+              <Icon name="account" />@me<span class="muted ellipsis">{{ meta?.me }}</span>
+            </button>
+            <button
+              v-for="name in authors"
+              :key="name"
+              type="button"
+              :title="name"
+              @click="
+                () => {
+                  author = name
+                  applyField()
+                }
+              "
+            >
+              <Icon name="person" /><span class="ellipsis">{{ name }}</span>
+            </button>
+          </div>
+        </template>
+        <template v-else-if="menu === 'dateFilter'">
+          <div class="bar presets">
+            <button type="button" @click="recent(1)">{{ t('Today') }}</button>
+            <button v-for="days in [7, 30]" :key="days" type="button" @click="recent(days)">
+              {{ t('Last {0} days', days) }}
+            </button>
+          </div>
+          <label>{{ t('From (inclusive)') }}<input v-model="startDay" name="from" type="date" /></label>
+          <label>{{ t('Until (exclusive)') }}<input v-model="endDay" name="until" type="date" /></label>
+          <small v-if="startDay && endDay && startDay >= endDay" role="alert" class="error">{{
+            t('End date must be after start date.')
+          }}</small>
+          <small v-else>{{ t('Local calendar days') }}</small>
+        </template>
+        <template v-else>
+          <label
+            >{{ t('File or directory')
+            }}<input v-model="path" name="path" placeholder="src/" autocomplete="off" spellcheck="false"
+          /></label>
+          <div v-if="paths.length" class="suggestions">
+            <button
+              v-for="name in paths"
+              :key="name"
+              type="button"
+              :title="name"
+              @click="
+                () => {
+                  path = name
+                  applyField()
+                }
+              "
+            >
+              <Icon name="file" /><span class="ellipsis filename">{{ name }}</span>
+            </button>
+          </div>
+        </template>
+        <small v-if="fieldError" role="alert" class="error">{{ fieldError }}</small>
+        <div class="bar field-actions">
+          <button type="button" @click="applyField(true)">{{ t('Reset') }}</button>
+          <button
+            class="primary"
+            type="submit"
+            :disabled="menu === 'dateFilter' && !!startDay && !!endDay && startDay >= endDay"
+          >
+            {{ t('Apply') }}
+          </button>
+        </div>
+      </form>
       <form v-if="menu === 'filter'" @submit.prevent="apply">
         <label
           >{{ t('Author or email') }}
@@ -636,9 +841,6 @@ onUnmounted(() => {
           ><input type="checkbox" :checked="inspecting" @change="inspecting ? close() : open()" />{{
             t('Inspector')
           }}</label
-        >
-        <label v-if="width > 1500" class="check"
-          ><input v-model="prefs.side" type="checkbox" />{{ t('Side by side') }}</label
         >
         <label class="check"
           ><input v-model="prefs.first" type="checkbox" @change="refresh" />{{
@@ -709,7 +911,7 @@ onUnmounted(() => {
         <button
           v-for="a in actions"
           :key="a"
-          :disabled="!ids.length || busy || input.trim() !== query"
+          :disabled="!ids.length || busy || draft !== query"
           @click="planFor(a)"
         >
           <Icon :name="a === 'squash' ? 'git-merge' : a === 'revert' ? 'discard' : 'git-pull-request'" />{{

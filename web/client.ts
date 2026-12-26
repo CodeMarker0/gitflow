@@ -13,9 +13,7 @@ export function defaults() {
   return {
     nav: false,
     navWidth: 190,
-    inspect: window.innerHeight >= 520,
-    side: false,
-    ratio: 0.6,
+    detailHeight: 320,
     listWidth: 260,
     row: 28,
     graph: 104,

@@ -10,13 +10,14 @@ Trace a line of code to its commit and review the diff alongside the Git graph i
 
 Open a trusted Git repository and click **Git Stave** on the left side of the status bar to open the commit graph. You can also run **Git Stave: Open Commit Graph** from the Command Palette.
 
+- **Inspect a commit.** Click a row to see its files and diff directly below it. Click again to collapse.
 - **Trace a line.** Right-click a committed line and choose **Show Line in Commit Graph**.
 - **Review a range.** Shift-click to see the combined diff. Double-click a file to open the diff editor.
 - **Organize commits.** Preview Squash, Cherry-pick or Revert. Git Stave [backs up HEAD](docs/guide.en.md#backups-and-recovery) before writing.
 
 ## Combine search filters
 
-Press `Ctrl+F` or `⌘F` in the graph. This query finds commits by Alex Li that touched `internal/` and mention Redis.
+Choose a branch, author, date or path in the toolbar. Press `Ctrl+F` or `⌘F` to add keywords. You can also type a complete query.
 
 ```text
 author:"Alex Li" path:internal/ redis

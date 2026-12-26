@@ -161,15 +161,100 @@ kbd,
   font-size: 12px;
 }
 .toolbar {
+  position: relative;
   padding: 0 9px;
   height: 40px;
   border-bottom: 1px solid var(--divider);
   gap: 3px;
   background: var(--chrome);
 }
-.toolbar .repo,
-.toolbar .scope {
-  max-width: 22vw;
+.toolbar .repo {
+  max-width: min(16vw, 210px);
+}
+.facets {
+  gap: 1px;
+}
+.facets button {
+  max-width: min(12vw, 174px);
+  gap: 5px;
+}
+.facets button.on {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+.facets .codicon-chevron-down {
+  font-size: 12px;
+  color: var(--muted);
+}
+.facets .codicon:first-child {
+  font-size: 15px;
+}
+.field-form {
+  width: min(290px, 88vw);
+  padding: 7px;
+}
+.suggestions {
+  max-height: 220px;
+  overflow-y: auto;
+}
+.suggestions button {
+  width: 100%;
+  justify-content: flex-start;
+}
+.field-actions {
+  justify-content: space-between;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--divider);
+}
+.presets {
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.presets button {
+  background: var(--input);
+}
+@media (min-width: 841px) and (max-width: 1080px) {
+  .facets button {
+    padding: 0 4px;
+    gap: 3px;
+  }
+  .facets .facet .codicon:first-child {
+    display: none;
+  }
+}
+@media (max-width: 840px) {
+  .toolbar {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 4px;
+  }
+  .facets {
+    flex: 0 0 100%;
+    order: 1;
+  }
+  .facets button {
+    max-width: 24%;
+    padding: 0 5px;
+  }
+  .toolbar .repo {
+    max-width: 25vw;
+  }
+}
+@media (max-width: 510px) {
+  .facets button {
+    flex: 1;
+    padding: 0;
+    gap: 2px;
+    font-size: 12px;
+  }
+  .facets button.scope {
+    flex: 1.4;
+    max-width: 30%;
+  }
+  .facets .facet .codicon:first-child {
+    display: none;
+  }
 }
 .repo {
   font-weight: 600;
@@ -260,7 +345,7 @@ dialog {
 .progress {
   position: absolute;
   z-index: 7;
-  top: 39px;
+  bottom: -1px;
   left: 0;
   height: 2px;
   width: 100%;
@@ -276,7 +361,6 @@ dialog {
   }
 }
 .workspace,
-.panes,
 .upper,
 .history,
 .stage,
@@ -289,7 +373,7 @@ dialog {
   min-height: 0;
 }
 .workspace,
-.panes,
+.upper,
 .history,
 .stage,
 .review-body,
@@ -297,7 +381,6 @@ dialog {
 .inspector {
   flex: 1;
 }
-.panes,
 .history,
 .upper,
 .inspector,
@@ -305,8 +388,23 @@ dialog {
 .diff-pane {
   flex-direction: column;
 }
-.panes.side {
-  flex-direction: row;
+.inline-review {
+  position: absolute;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  z-index: 1;
+  border-left: 2px solid var(--focus);
+  border-top: 1px solid var(--divider);
+}
+.inline-review .split.horizontal::after {
+  top: -5px;
+  bottom: 0;
+}
+.file-list,
+.viewer {
+  position: relative;
 }
 .upper,
 .inspector {
@@ -434,7 +532,7 @@ aside input,
   pointer-events: none;
 }
 .commit {
-  cursor: default;
+  cursor: pointer;
   height: var(--row);
   white-space: nowrap;
 }
@@ -930,13 +1028,10 @@ pre {
 }
 @media (max-width: 800px) {
   .toolbar {
-    padding: 0 4px;
+    padding: 4px;
   }
   .toolbar .repo {
     max-width: 16vw;
-  }
-  .toolbar .scope {
-    max-width: 22vw;
   }
   .toolbar button {
     gap: 3px;
@@ -950,7 +1045,6 @@ pre {
 }
 @media (max-width: 679px) {
   .toolbar .repo span,
-  .toolbar .scope,
   .toolbar .divider,
   .toolbar > .icon:first-child {
     display: none;
